@@ -140,18 +140,18 @@ export default function LecturaKPI() {
 
         "Cobertura geográfica": {
             descripcion:
-                "Porcentaje de actividades con georreferenciación válida.",
+                "Porcentaje de lecturas que traen coordenadas GPS válidas.",
             formula:
-                "(Actividades georreferenciadas / Total actividades) ×100",
+                "(Lecturas con GPS válido / Total de lecturas) × 100",
             datos:
                 "cobertura_georreferenciada"
         },
 
         "Actividades fuera de punto": {
             descripcion:
-                "Cantidad de actividades realizadas fuera del radio permitido.",
+                "Porcentaje de lecturas con GPS y referencia catastral a más del radio permitido (50 m por defecto).",
             formula:
-                "Conteo de actividades fuera del punto",
+                "(Lecturas fuera de punto / Lecturas con GPS y referencia) × 100",
             datos:
                 "actividades_fuera_de_punto"
         },

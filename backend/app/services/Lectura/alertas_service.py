@@ -6,6 +6,9 @@ from typing import Optional, List
 import logging
 
 from app.model import Alerta, Intervencion, ResumenDiarioLector, Trabajador, Actividad, Usuario
+from app.services.geo_utils import EN_PUNTO, FUERA_DE_PUNTO, SIN_GPS, SIN_REFERENCIA, metricas_gps
+from app.services.umbrales_adaptativos import ConfigUmbrales, REGLAS_LECTURA, umbral_para
+from app.services.jornadas import tabla_lectura
 
 logger = logging.getLogger(__name__)
 
@@ -107,9 +110,38 @@ class AlertasService:
             raise HTTPException(status_code=500, detail="Error interno al actualizar la alerta.")
 
     @staticmethod
-    def evaluar_y_generar_alertas(db: Session, fecha_evaluacion: Optional[date] = None) -> int:
-        """Evalúa los KPIs por trabajador y genera alertas automáticas."""
+    def evaluar_reglas_gps(en_punto, fuera, sin_gps, sin_ref, umbral_cobertura: float = 80.0, umbral_fuera: float = 10.0):
+        """Reglas de alerta GPS de un trabajador/zona/día.
+
+        Devuelve tuplas (kpi_nombre, cod_kpi, valor, umbral, motivo, nivel) para
+        registrar_alerta. Una regla sin denominador (0) no se evalúa.
+        """
+        m = metricas_gps(en_punto, fuera, sin_gps, sin_ref)
+        reglas = []
+        if m["evaluable_cobertura"] and m["cobertura_gps"] < umbral_cobertura:
+            reglas.append(("Cobertura georreferenciada", "GPS", m["cobertura_gps"], umbral_cobertura,
+                           f"Cobertura GPS baja: {m['cobertura_gps']}% (Mínimo esperado: {umbral_cobertura:.4g}%).", "Medio"))
+        if m["evaluable_fuera"] and m["pct_fuera_de_punto"] > umbral_fuera:
+            reglas.append(("Actividades fuera de punto", "FUERA", m["pct_fuera_de_punto"], umbral_fuera,
+                           f"Exceso de lecturas fuera del radio permitido: {m['pct_fuera_de_punto']}% (Umbral máximo: {umbral_fuera:.4g}%).", "Alto"))
+        return reglas
+
+    @staticmethod
+    def evaluar_y_generar_alertas(db: Session, fecha_evaluacion: Optional[date] = None, modo_umbral: Optional[str] = None) -> int:
+        """Evalúa los KPIs por trabajador y genera alertas automáticas.
+
+        modo_umbral: "fijo" (por defecto, o UMBRALES_MODO) o "adaptativo" (umbral por zona
+        con mediana/MAD o percentiles de días anteriores; si la zona no tiene historia
+        suficiente se usa el umbral fijo).
+        """
         target_fecha = fecha_evaluacion or date.today()
+        cfg = ConfigUmbrales.desde_entorno(modo=modo_umbral)
+        historia = (tabla_lectura(db, target_fecha - timedelta(days=cfg.ventana_dias), target_fecha - timedelta(days=1))
+                    if cfg.modo == "adaptativo" else None)
+
+        def U(cod, zona):
+            columna, direccion, fijo = REGLAS_LECTURA[cod]
+            return umbral_para(historia, zona, columna, direccion, fijo, target_fecha, cfg)[0]
         alertas_creadas = 0        
         alertas_existentes = set(
             res[0] for res in db.query(Alerta.alerta_id).filter(Alerta.fecha == target_fecha).all()
@@ -160,50 +192,46 @@ class AlertasService:
                 pct_imp = (impedimentos / prog * 100) if prog > 0 else 0.0
                 pct_obs = (observaciones / real * 100) if real > 0 else 0.0
                 
-                if prog > 0 and cumplimiento < 80.0:
+                u = U("CUMP", zona)
+                if prog > 0 and cumplimiento < u:
                     nivel = "Alto" if cumplimiento < 70.0 else "Medio"
-                    registrar_alerta(ccodprs, zona, "Cumplimiento de lectura", "CUMP", cumplimiento, 80.0, 
-                                     f"Cumplimiento bajo: {round(cumplimiento, 2)}% (Mínimo esperado: 80%).", nivel)
-                if horas_campo > 0 and productividad < 15.0:
-                    registrar_alerta(ccodprs, zona, "Productividad de lectura", "PROD", productividad, 15.0, 
+                    registrar_alerta(ccodprs, zona, "Cumplimiento de lectura", "CUMP", cumplimiento, u, 
+                                     f"Cumplimiento bajo: {round(cumplimiento, 2)}% (Mínimo esperado: {u:.4g}%).", nivel)
+                u = U("PROD", zona)
+                if horas_campo > 0 and productividad < u:
+                    registrar_alerta(ccodprs, zona, "Productividad de lectura", "PROD", productividad, u, 
                                      f"Productividad baja: {round(productividad, 2)} lect./hora.", "Medio")
-                if real > 0 and tiempo_prom > 2.0:
-                    registrar_alerta(ccodprs, zona, "Tiempo promedio de lectura", "TPROM", tiempo_prom, 2.0, 
+                u = U("TPROM", zona)
+                if real > 0 and tiempo_prom > u:
+                    registrar_alerta(ccodprs, zona, "Tiempo promedio de lectura", "TPROM", tiempo_prom, u, 
                                      f"Tiempo promedio elevado: {round(tiempo_prom, 2)} min/lectura.", "Medio")
-                if prog > 0 and pct_imp > 20.0:
-                    registrar_alerta(ccodprs, zona, "Impedimentos de lectura", "IMP", pct_imp, 20.0, 
-                                     f"Alto índice de impedimentos: {round(pct_imp, 2)}% (Umbral máximo: 20%).", "Alto")
-                if real > 0 and pct_obs > 4.0:
-                    registrar_alerta(ccodprs, zona, "Observaciones de lectura", "OBS", pct_obs, 4.0, 
-                                     f"Exceso de observaciones: {round(pct_obs, 2)}% (Umbral máximo: 4%).", "Alto")
+                u = U("IMP", zona)
+                if prog > 0 and pct_imp > u:
+                    registrar_alerta(ccodprs, zona, "Impedimentos de lectura", "IMP", pct_imp, u, 
+                                     f"Alto índice de impedimentos: {round(pct_imp, 2)}% (Umbral máximo: {u:.4g}%).", "Alto")
+                u = U("OBS", zona)
+                if real > 0 and pct_obs > u:
+                    registrar_alerta(ccodprs, zona, "Observaciones de lectura", "OBS", pct_obs, u, 
+                                     f"Exceso de observaciones: {round(pct_obs, 2)}% (Umbral máximo: {u:.4g}%).", "Alto")
 
-            condicion_fuera = case((func.lower(Actividad.resultado).like("%fuera%"), 1), else_=0)
-            condicion_valido = case((func.lower(Actividad.resultado).in_(["en punto", "conforme", "valido", "ok"]), 1), else_=0)
+            def _cuenta(estado):
+                return func.coalesce(func.sum(case((Actividad.estado_gps == estado, 1), else_=0)), 0)
 
             actividades_por_trabajador = db.query(
                 Actividad.ccodprs,
                 Actividad.cmetfac,
-                func.count(Actividad.actividad_id).label("total"),
-                func.sum(condicion_fuera).label("fuera"),
-                func.sum(condicion_valido).label("valido")
+                _cuenta(EN_PUNTO).label("en_punto"),
+                _cuenta(FUERA_DE_PUNTO).label("fuera"),
+                _cuenta(SIN_GPS).label("sin_gps"),
+                _cuenta(SIN_REFERENCIA).label("sin_ref")
             ).filter(func.date(Actividad.fecha) == target_fecha)\
             .group_by(Actividad.ccodprs, Actividad.cmetfac)\
             .all()
 
-            for ccodprs, zona_act, total, fuera, valido in actividades_por_trabajador:
-                total_act = total or 0
-                fuera_punto = fuera or 0
-                gps_valido = valido or 0
-
-                if total_act > 0:
-                    cobertura_gps = (gps_valido / total_act) * 100
-                    if cobertura_gps < 80.0:
-                        registrar_alerta(ccodprs, zona_act, "Cobertura georreferenciada", "GPS", cobertura_gps, 80.0,
-                                         f"Cobertura GPS baja: {round(cobertura_gps, 2)}% (Mínimo esperado: 80%).", "Medio")
-                    pct_fuera = (fuera_punto / total_act) * 100
-                    if pct_fuera > 10.0:
-                        registrar_alerta(ccodprs, zona_act, "Actividades fuera de punto", "FUERA", pct_fuera, 10.0,
-                                         f"Exceso de lecturas fuera del radio permitido: {round(pct_fuera, 2)}% (Umbral máximo: 10%).", "Alto")
+            for ccodprs, zona_act, en_punto, fuera, sin_gps, sin_ref in actividades_por_trabajador:
+                for kpi_gps in AlertasService.evaluar_reglas_gps(en_punto, fuera, sin_gps, sin_ref,
+                                                                 U("GPS", zona_act), U("FUERA", zona_act)):
+                    registrar_alerta(ccodprs, zona_act, *kpi_gps)
 
             db.commit()
             return alertas_creadas

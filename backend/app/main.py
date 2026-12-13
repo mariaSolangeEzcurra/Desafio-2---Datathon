@@ -12,8 +12,11 @@ from app.routers.Lectura import (uploadLectura, uploadReporteDiario, dashboard_k
 from app.routers.Corte import (uploadCorte, kpisCorte, mapa, reporte, personal as personal_corte,alertas as alertas_corte)
 
 model.Base.metadata.create_all(bind=engine)
+from app.metricas import middleware_latencia
 
 app = FastAPI()
+
+app.middleware("http")(middleware_latencia)
 
 app.add_middleware(
     CORSMiddleware,    

@@ -2,6 +2,7 @@ from datetime import date, timedelta
 from sqlalchemy.orm import Session
 from sqlalchemy import func, case
 from app.model import ResumenDiarioLector, Actividad, Trabajador
+from app.services.geo_utils import EN_PUNTO, FUERA_DE_PUNTO, SIN_GPS, SIN_REFERENCIA, metricas_gps
 
 class KpiLecturaService:
 
@@ -57,19 +58,14 @@ class KpiLecturaService:
         impedimentos_lectura = round((impedimentos / prog * 100), 2) if prog > 0 else 0.0
         observaciones_lectura = round((observaciones / real * 100), 2) if real > 0 else 0.0
         
-        condicion_fuera = case(
-            (func.lower(func.coalesce(Actividad.resultado, '')).like("%fuera%"), 1),
-            else_=0
-        )
-        condicion_valido = case(
-            (func.lower(func.coalesce(Actividad.resultado, '')).in_(["en punto", "conforme", "valido", "ok"]), 1),
-            else_=0
-        )
-        
+        def _cuenta(estado):
+            return func.coalesce(func.sum(case((Actividad.estado_gps == estado, 1), else_=0)), 0)
+
         query_act = db.query(
-            func.count(Actividad.actividad_id).label("total_act"),
-            func.sum(condicion_fuera).label("fuera_punto"),
-            func.sum(condicion_valido).label("en_punto_valido")
+            _cuenta(EN_PUNTO).label("en_punto"),
+            _cuenta(FUERA_DE_PUNTO).label("fuera"),
+            _cuenta(SIN_GPS).label("sin_gps"),
+            _cuenta(SIN_REFERENCIA).label("sin_ref"),
         )
         
         if f_inicio and f_fin:
@@ -79,12 +75,12 @@ class KpiLecturaService:
             query_act = query_act.filter(Actividad.cmetfac == zona_id)
             
         res_act = query_act.first()
-        total_act = float((res_act.total_act if res_act else 0) or 0)
-        fuera_punto = float((res_act.fuera_punto if res_act else 0) or 0)
-        en_punto_valido = float((res_act.en_punto_valido if res_act else 0) or 0)
-        
-        cobertura_georreferenciada = round((en_punto_valido / prog * 100), 2) if prog > 0 else 0.0
-        actividades_fuera_de_punto = round((fuera_punto / total_act * 100), 2) if total_act > 0 else 0.0
+        gps = metricas_gps(
+            res_act.en_punto if res_act else 0, res_act.fuera if res_act else 0,
+            res_act.sin_gps if res_act else 0, res_act.sin_ref if res_act else 0,
+        )
+        cobertura_georreferenciada = gps["cobertura_gps"]
+        actividades_fuera_de_punto = gps["pct_fuera_de_punto"]
         
         return {
             "total_lecturas_programadas": int(prog),
@@ -96,6 +92,10 @@ class KpiLecturaService:
             "observaciones_lectura": observaciones_lectura,
             "cobertura_georreferenciada": cobertura_georreferenciada,
             "actividades_fuera_de_punto": actividades_fuera_de_punto,
+            "lecturas_en_punto": gps["en_punto"],
+            "lecturas_fuera_de_punto": gps["fuera_de_punto"],
+            "lecturas_sin_gps": gps["sin_gps"],
+            "lecturas_sin_referencia": gps["sin_referencia"],
             "total_impedimentos": int(impedimentos),
             "total_observaciones": int(observaciones)
         }

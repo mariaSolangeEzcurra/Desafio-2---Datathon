@@ -514,9 +514,9 @@ export default function Dashboard({
             0
         ).toFixed(2)}%`,
       descripcion:
-        "Porcentaje de actividades que cuentan con georreferenciación válida.",
+        "Porcentaje de lecturas que traen coordenadas GPS válidas. Las lecturas sin GPS bajan la cobertura.",
       formula:
-        "(Actividades georreferenciadas / Total actividades) × 100",
+        "(Lecturas con GPS válido / Total de lecturas) × 100",
       datos:
         "cobertura_georreferenciada",
     },
@@ -527,9 +527,9 @@ export default function Dashboard({
         resumen.actividades_fuera_de_punto ??
         0,
       descripcion:
-        "Cantidad de actividades realizadas fuera del radio geográfico permitido.",
+        "Porcentaje de lecturas con GPS y referencia catastral cuya distancia a la referencia supera el radio configurado (50 m por defecto). No incluye lecturas sin GPS ni sin referencia.",
       formula:
-        "Conteo de actividades fuera del punto permitido",
+        "(Lecturas con distancia > radio / Lecturas con GPS y referencia) × 100",
       datos:
         "actividades_fuera_de_punto",
     },

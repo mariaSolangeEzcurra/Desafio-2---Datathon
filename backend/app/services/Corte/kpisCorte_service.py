@@ -3,6 +3,8 @@ from sqlalchemy import func, case
 from typing import Optional, List, Dict, Any
 from datetime import date, timedelta
 from app.model import OrdenCorte
+from app.services.Corte.clasificacion import (EJECUTADA, SIN_ACCION, PENDIENTE, SIN_CLASIFICAR,
+    contar_si, sumar_si, tasa_efectividad)
 
 def _calcular_fechas_por_periodo(
     periodo: Optional[str] = None, 
@@ -33,16 +35,18 @@ def calcular_dashboard_kpis(
     ccodprs: Optional[str] = None
 ) -> Dict[str, Any]:
     f_inicio, f_fin = _calcular_fechas_por_periodo(periodo, fecha_inicio, fecha_fin)
-    es_ejecutada = OrdenCorte.dejecuc.isnot(None)
-    es_pendiente = OrdenCorte.dejecuc.is_(None)
+    c = OrdenCorte.csitreg
 
     query = db.query(
         func.count(OrdenCorte.id_orden).label("total"),
-        func.coalesce(func.sum(case((es_ejecutada, 1), else_=0)), 0).label("ejecutadas"),
-        func.coalesce(func.sum(case((es_pendiente, 1), else_=0)), 0).label("pendientes"),
+        contar_si(c, EJECUTADA).label("ejecutadas"),
+        contar_si(c, SIN_ACCION).label("sin_accion"),
+        contar_si(c, PENDIENTE).label("pendientes"),
+        contar_si(c, SIN_CLASIFICAR).label("sin_clasificar"),
         func.coalesce(func.sum(OrdenCorte.ntotdeu), 0.0).label("deuda_total"),
-        func.coalesce(func.sum(case((es_ejecutada, OrdenCorte.ntotdeu), else_=0.0)), 0.0).label("deuda_recuperada"),
-        func.coalesce(func.sum(case((es_pendiente, OrdenCorte.ntotdeu), else_=0.0)), 0.0).label("deuda_riesgo")
+        sumar_si(c, EJECUTADA, OrdenCorte.ntotdeu).label("deuda_ejecutada"),
+        sumar_si(c, SIN_ACCION, OrdenCorte.ntotdeu).label("deuda_sin_accion"),
+        sumar_si(c, PENDIENTE, OrdenCorte.ntotdeu).label("deuda_riesgo")
     )
 
     if f_inicio:
@@ -60,18 +64,22 @@ def calcular_dashboard_kpis(
     ejecutadas = stats.ejecutadas
     pendientes = stats.pendientes
     deuda_total = float(stats.deuda_total)
-    deuda_recuperada = float(stats.deuda_recuperada)
+    deuda_ejecutada = float(stats.deuda_ejecutada)
+    deuda_sin_accion = float(stats.deuda_sin_accion)
     deuda_riesgo = float(stats.deuda_riesgo)
     
-    tasa_efectividad = round((ejecutadas / total * 100), 2) if total > 0 else 0.0
+    tasa = tasa_efectividad(ejecutadas, total)
     
     return {
         "total_ordenes": total,
         "ordenes_ejecutadas": ejecutadas,
+        "ordenes_sin_accion": stats.sin_accion,
         "ordenes_pendientes": pendientes,
-        "tasa_efectividad_porcentaje": tasa_efectividad,
+        "ordenes_sin_clasificar": stats.sin_clasificar,
+        "tasa_efectividad_porcentaje": tasa,
         "monto_total_deuda": round(deuda_total, 2),
-        "monto_deuda_recuperada": round(deuda_recuperada, 2),
+        "monto_deuda_ejecutada": round(deuda_ejecutada, 2),
+        "monto_deuda_sin_accion": round(deuda_sin_accion, 2),
         "monto_deuda_en_riesgo": round(deuda_riesgo, 2)
     }
 
@@ -83,14 +91,14 @@ def calcular_resumen_cortes(
 ) -> Dict[str, List[Dict[str, Any]]]:
     f_inicio, f_fin = _calcular_fechas_por_periodo(periodo, fecha_inicio, fecha_fin)
 
-    es_ejecutada = OrdenCorte.dejecuc.isnot(None)
-    es_pendiente = OrdenCorte.dejecuc.is_(None)
+    c = OrdenCorte.csitreg
 
     q_distrito = db.query(
         OrdenCorte.distrito,
         func.count(OrdenCorte.id_orden).label("total"),
-        func.coalesce(func.sum(case((es_ejecutada, 1), else_=0)), 0).label("ejecutadas"),
-        func.coalesce(func.sum(case((es_pendiente, 1), else_=0)), 0).label("pendientes"),
+        contar_si(c, EJECUTADA).label("ejecutadas"),
+        contar_si(c, SIN_ACCION).label("sin_accion"),
+        contar_si(c, PENDIENTE).label("pendientes"),
         func.coalesce(func.sum(OrdenCorte.ntotdeu), 0.0).label("deuda")
     )
     if f_inicio:
@@ -105,6 +113,7 @@ def calcular_resumen_cortes(
             "distrito": row.distrito or "NO ESPECIFICADO",
             "total_ordenes": row.total,
             "ejecutadas": row.ejecutadas,
+            "sin_accion": row.sin_accion,
             "pendientes": row.pendientes,
             "deuda_total": round(float(row.deuda), 2)
         }
@@ -114,8 +123,9 @@ def calcular_resumen_cortes(
     q_tipo = db.query(
         OrdenCorte.ctipprg,
         func.count(OrdenCorte.id_orden).label("total"),
-        func.coalesce(func.sum(case((es_ejecutada, 1), else_=0)), 0).label("ejecutadas"),
-        func.coalesce(func.sum(case((es_pendiente, 1), else_=0)), 0).label("pendientes"),
+        contar_si(c, EJECUTADA).label("ejecutadas"),
+        contar_si(c, SIN_ACCION).label("sin_accion"),
+        contar_si(c, PENDIENTE).label("pendientes"),
         func.coalesce(func.sum(OrdenCorte.ntotdeu), 0.0).label("deuda")
     )
     if f_inicio:
@@ -130,6 +140,7 @@ def calcular_resumen_cortes(
             "ctipprg": row.ctipprg if row.ctipprg is not None else 1,
             "total_ordenes": row.total,
             "ejecutadas": row.ejecutadas,
+            "sin_accion": row.sin_accion,
             "pendientes": row.pendientes,
             "deuda_total": round(float(row.deuda), 2)
         }

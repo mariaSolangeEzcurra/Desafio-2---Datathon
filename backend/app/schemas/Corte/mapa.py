@@ -10,7 +10,8 @@ class PuntoHeatmap(BaseModel):
     deuda: float = Field(..., description="Monto total de deuda")
     distrito: Optional[str] = Field(None, description="Distrito")
     direccion: Optional[str] = Field(None, description="Dirección del predio")
-    ejecutada: bool = Field(False, description="Indica si la orden fue ejecutada (dejecuc no es nulo)")
+    ejecutada: bool = Field(False, description="Indica si la orden fue ejecutada (csitreg = 'E')")
+    estado: str = Field("sin_clasificar", description="ejecutada | sin_accion | pendiente | sin_clasificar")
 
     class Config:
         from_attributes = True
@@ -25,7 +26,7 @@ class PuntoImpedimento(BaseModel):
     ccodcnx: str = Field(..., description="Código de conexión")
     lat: float = Field(..., description="Latitud o Coordenada Y (UTM)")
     lng: float = Field(..., description="Longitud o Coordenada X (UTM)")
-    csitreg: str = Field(..., description="Situación del registro ('S' = Impedimento)")
+    csitreg: str = Field(..., description="Situación del registro ('S' = Sin acción / impedimento)")
     ccodacc: Optional[str] = Field(None, description="Código de acción / impedimento")
     cdesacc: Optional[str] = Field(None, description="Descripción de la acción / impedimento")
     distrito: Optional[str] = Field(None, description="Distrito")
