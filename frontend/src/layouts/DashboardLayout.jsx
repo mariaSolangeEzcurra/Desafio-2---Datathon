@@ -66,7 +66,7 @@ export default function DashboardLayout({
 
 
     // 4. Dashboard General SOLO para Supervisor
-    if (usuario?.rol === "SUPERVISOR") {
+    if (["Supervisor", "Coordinador"].includes(usuario?.rol)) {
       return (
         <Dashboard
           idSeleccionado={seccionActiva}
