@@ -19,6 +19,7 @@ import {
   CircleDollarSign,
   ClipboardList,
   Clock3,
+  CircleAlert,
   Eye,
   FileWarning,
   Filter,
@@ -330,6 +331,7 @@ export default function CortesGerencia() {
   // ===================================================
   const totalOrdenes = Number(datosKpi.total_ordenes || 0);
   const ejecutadas = Number(datosKpi.ordenes_ejecutadas || 0);
+  const sinAccion = Number(datosKpi.ordenes_sin_accion || 0);
   const pendientes = Number(datosKpi.ordenes_pendientes || 0);
   const efectividad = Number(
     datosKpi.tasa_efectividad_porcentaje || 0
@@ -337,8 +339,8 @@ export default function CortesGerencia() {
   const deudaTotal = Number(
     datosKpi.monto_total_deuda || 0
   );
-  const deudaRecuperada = Number(
-    datosKpi.monto_deuda_recuperada || 0
+  const deudaEjecutada = Number(
+    datosKpi.monto_deuda_ejecutada || 0
   );
   const deudaRiesgo = Number(
     datosKpi.monto_deuda_en_riesgo || 0
@@ -354,9 +356,9 @@ export default function CortesGerencia() {
     totalOrdenes > 0
       ? (ejecutadas / totalOrdenes) * 100
       : 0;
-  const porcentajeRecuperado =
+  const porcentajeEjecutado =
     deudaTotal > 0
-      ? (deudaRecuperada / deudaTotal) * 100
+      ? (deudaEjecutada / deudaTotal) * 100
       : 0;
   const porcentajeRiesgo =
     deudaTotal > 0
@@ -619,6 +621,18 @@ export default function CortesGerencia() {
               detalle="Una mayor cantidad de órdenes ejecutadas indica mayor avance operativo sobre lo programado."
             />
             <KpiCard
+              titulo="Órdenes sin acción"
+              valor={formatoNumero(sinAccion)}
+              subtitulo={`${formatoPorcentaje(
+                totalOrdenes > 0 ? (sinAccion / totalOrdenes) * 100 : 0
+              )} del total`}
+              icono={<CircleAlert size={21} />}
+              fondo="bg-rose-50"
+              color="text-rose-600"
+              explicacion="Órdenes cuya situación registrada es 'sin acción' (CSITREG = S): el corte no pudo realizarse. Se muestran por separado y no cuentan como ejecutadas."
+              detalle="Se incluyen en el total de órdenes, por lo que reducen la tasa de efectividad."
+            />
+            <KpiCard
               titulo="Órdenes pendientes"
               valor={formatoNumero(pendientes)}
               subtitulo={`${formatoPorcentaje(
@@ -649,20 +663,20 @@ export default function CortesGerencia() {
               icono={<CircleDollarSign size={21} />}
               fondo="bg-slate-100"
               color="text-slate-700"
-              explicacion="Suma del monto de deuda asociado a todas las órdenes de corte consideradas durante el periodo seleccionado, sin importar si ya fue recuperada o si está en riesgo."
-              detalle="Es la referencia financiera principal: la deuda recuperada y la deuda en riesgo se calculan como porcentaje de este monto."
+              explicacion="Suma del monto de deuda asociado a todas las órdenes de corte consideradas durante el periodo seleccionado, sin importar si corresponde a órdenes ejecutadas o en riesgo."
+              detalle="Es la referencia financiera principal: la deuda en órdenes ejecutadas y la deuda en riesgo se calculan como porcentaje de este monto."
             />
             <KpiCard
-              titulo="Deuda recuperada"
-              valor={formatoDinero(deudaRecuperada)}
+              titulo="Deuda en órdenes ejecutadas"
+              valor={formatoDinero(deudaEjecutada)}
               subtitulo={`${formatoPorcentaje(
-                porcentajeRecuperado
+                porcentajeEjecutado
               )} de la deuda total`}
               icono={<TrendingUp size={21} />}
               fondo="bg-emerald-50"
               color="text-emerald-600"
-              explicacion="Monto de deuda que el sistema identifica como cobrado o recuperado a raíz de las órdenes de corte ejecutadas en el periodo. El porcentaje mostrado se calcula dividiendo este monto entre la deuda total."
-              detalle="Un porcentaje alto refleja que las órdenes ejecutadas están generando recuperación efectiva del dinero adeudado."
+              explicacion="Suma de la deuda de las órdenes de corte ejecutadas en el periodo. No es dinero cobrado: el sistema no registra pagos. El porcentaje mostrado se calcula dividiendo este monto entre la deuda total."
+              detalle="Un porcentaje alto indica que gran parte de la deuda está en órdenes ya ejecutadas."
             />
             <KpiCard
               titulo="Deuda en riesgo"
@@ -688,12 +702,12 @@ export default function CortesGerencia() {
                 Distribución de la deuda
               </h3>
               <p className="mt-1 text-[10px] text-slate-400">
-                Relación entre deuda recuperada, deuda en riesgo y deuda total.
+                Relación entre deuda en órdenes ejecutadas, deuda en riesgo y deuda total.
               </p>
             </div>
             <Tooltip
               title="Distribución de la deuda"
-              text="La barra representa qué porcentaje de la deuda total ya fue recuperado. El espacio restante corresponde a deuda que aún no se ha cobrado, incluyendo la parte identificada como en riesgo."
+              text="La barra representa qué porcentaje de la deuda total está en órdenes ejecutadas (no implica cobro). El espacio restante corresponde al resto de la deuda, incluida la parte en riesgo."
               width="w-80"
             >
               <span className="cursor-help">
@@ -706,7 +720,7 @@ export default function CortesGerencia() {
               className="h-full rounded-l-full bg-emerald-500 transition-all"
               style={{
                 width: `${Math.min(
-                  porcentajeRecuperado,
+                  porcentajeEjecutado,
                   100
                 )}%`,
               }}
@@ -728,22 +742,22 @@ export default function CortesGerencia() {
               </div>
             </Tooltip>
             <Tooltip
-              title="Deuda recuperada"
-              text="Monto de deuda que ya se logró cobrar como resultado de las órdenes de corte ejecutadas."
+              title="Deuda en órdenes ejecutadas"
+              text="Suma de la deuda de las órdenes de corte ejecutadas. No es dinero cobrado."
               width="w-72"
             >
               <div className="rounded-xl bg-emerald-50 p-3 cursor-help">
                 <p className="text-[9px] font-bold uppercase text-emerald-600">
-                  Recuperada
+                  En ejecutadas
                 </p>
                 <p className="mt-1 text-sm font-bold text-emerald-700">
-                  {formatoDinero(deudaRecuperada)}
+                  {formatoDinero(deudaEjecutada)}
                 </p>
               </div>
             </Tooltip>
             <Tooltip
               title="Deuda en riesgo"
-              text="Monto de deuda que aún no se ha recuperado y que el sistema identifica con mayor probabilidad de no cobrarse."
+              text="Deuda de las órdenes pendientes (aún sin ejecutar)."
               width="w-72"
             >
               <div className="rounded-xl bg-red-50 p-3 cursor-help">

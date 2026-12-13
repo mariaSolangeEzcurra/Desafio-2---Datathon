@@ -3,6 +3,8 @@ from sqlalchemy import func, case
 from typing import Optional, Dict, Any, List
 from datetime import date, timedelta
 from app.model import OrdenCorte
+from app.services.Corte.clasificacion import (EJECUTADA, SIN_ACCION, PENDIENTE, SIN_CLASIFICAR,
+    contar_si, sumar_si, tasa_efectividad, clasificar_orden, condicion_sql)
 
 def _calcular_fechas_por_periodo(
     periodo: Optional[str] = None, 
@@ -37,8 +39,8 @@ def evaluar_alertas_cortes(
     if distrito:
         query = query.filter(OrdenCorte.distrito == distrito.strip().upper())
 
-    es_ejecutada = OrdenCorte.dejecuc.isnot(None)
-    es_impedimento = OrdenCorte.csitreg == "S"
+    es_ejecutada = condicion_sql(OrdenCorte.csitreg, EJECUTADA)
+    es_impedimento = condicion_sql(OrdenCorte.csitreg, SIN_ACCION)
     tiene_gps = (
         (OrdenCorte.cutmx.isnot(None)) & 
         (OrdenCorte.cutmy.isnot(None)) & 
@@ -90,7 +92,7 @@ def evaluar_alertas_cortes(
 
     alertas.append({
         "kpi": "Impedimentos de corte",
-        "descripcion": "Bloqueos operativos registrados (CSITREG == 'S')",
+        "descripcion": "Bloqueos operativos registrados (CSITREG = 'S', sin acción)",
         "valor_actual": pct_impedimentos,
         "unidad": "%",
         "nivel_alerta": nivel_imp,

@@ -1,0 +1,4 @@
+# Solo para los scripts de investigación (no se necesitan en producción).
+numpy
+pandas
+scikit-learn

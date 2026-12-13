@@ -19,6 +19,8 @@ class HistorialCorteCargaResponse(BaseModel):
     estado: str
     registros_insertados: int
     registros_error: int
+    filas_leidas: Optional[int] = None
+    duracion_ms: Optional[int] = None
     detalle_errores: Optional[str] = None
     usuario_id: Optional[str] = None
     model_config = ConfigDict(from_attributes=True)

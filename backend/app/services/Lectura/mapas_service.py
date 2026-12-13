@@ -2,6 +2,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import or_, and_
 from datetime import date, timedelta
 from typing import Optional
+from app.services.geo_utils import RADIO_FUERA_PUNTO_M
 from app.model import (
     Actividad, ActividadLectura, Conexion, 
     CatalogoImpedimento, CatalogoObservacion, Impedimento, Observacion
@@ -59,7 +60,7 @@ class MapasService:
         query = db.query(Actividad, ActividadLectura, Conexion)\
             .join(ActividadLectura, Actividad.actividad_id == ActividadLectura.actividad_id)\
             .join(Conexion, Actividad.ccodcnx == Conexion.ccodcnx)\
-            .filter(Actividad.distancia_metros > 50.0)
+            .filter(Actividad.distancia_metros > RADIO_FUERA_PUNTO_M)
 
         if f_inicio and f_fin:
             query = query.filter(Actividad.fecha.between(f_inicio, f_fin))        

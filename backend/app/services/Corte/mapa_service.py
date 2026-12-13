@@ -2,6 +2,8 @@ from sqlalchemy.orm import Session
 from datetime import date, timedelta
 from typing import Optional, Dict, Any, Tuple
 from app.model import OrdenCorte
+from app.services.Corte.clasificacion import (EJECUTADA, SIN_ACCION, PENDIENTE, SIN_CLASIFICAR,
+    contar_si, sumar_si, tasa_efectividad, clasificar_orden, condicion_sql)
 
 def _calcular_fechas_por_periodo(
     periodo: Optional[str] = None, 
@@ -58,7 +60,7 @@ def obtener_datos_heatmap(
         OrdenCorte.ntotdeu,
         OrdenCorte.distrito,
         OrdenCorte.direccion,
-        OrdenCorte.dejecuc
+        OrdenCorte.csitreg
     ).filter(
         OrdenCorte.cutmx.isnot(None),
         OrdenCorte.cutmy.isnot(None),
@@ -93,7 +95,8 @@ def obtener_datos_heatmap(
             "deuda": float(o.ntotdeu or 0.0),
             "distrito": o.distrito,
             "direccion": o.direccion,
-            "ejecutada": o.dejecuc is not None
+            "ejecutada": clasificar_orden(o.csitreg) == EJECUTADA,
+            "estado": clasificar_orden(o.csitreg)
         })
 
     return {
@@ -132,7 +135,7 @@ def obtener_datos_impedimentos(
             OrdenCorte.cutmy.isnot(None),
             OrdenCorte.cutmx != 0,
             OrdenCorte.cutmy != 0,
-            OrdenCorte.csitreg == "S",
+            condicion_sql(OrdenCorte.csitreg, SIN_ACCION),
         )
     )
 
