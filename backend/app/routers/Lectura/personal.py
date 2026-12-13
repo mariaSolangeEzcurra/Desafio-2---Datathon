@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.database import get_db
+from app.dependencies import requiere_roles, ROLES_OPERATIVOS
 from app.schemas.Lectura.personal import FichaPersonalResponse, TrabajadorListResponse
 from app.services.Lectura.personal_service import PersonalService
 
@@ -22,7 +23,7 @@ def listar_personal(
     return PersonalService.listar_trabajadores(db, skip=skip, limit=limit, fecha=fecha, periodo=periodo)
 
 
-@router.post("/calcular-desempeno")
+@router.post("/calcular-desempeno", dependencies=[Depends(requiere_roles(*ROLES_OPERATIVOS))])
 def calcular_desempeno(
     ccodprs: Optional[str] = Query(None, description="Código opcional de un trabajador específico"),
     fecha_eval: Optional[date] = Query(None, description="Fecha específica de evaluación (YYYY-MM-DD)"),
@@ -32,7 +33,7 @@ def calcular_desempeno(
     return PersonalService.calcular_y_actualizar_desempeno(db, ccodprs=ccodprs, fecha_eval=fecha_eval, periodo=periodo)
 
 
-@router.get("/{ccodprs}/ficha", response_model=FichaPersonalResponse)
+@router.get("/{ccodprs}/ficha", response_model=FichaPersonalResponse, dependencies=[Depends(requiere_roles(*ROLES_OPERATIVOS))])
 def obtener_ficha_empleado(
     ccodprs: str,
     db: Session = Depends(get_db)
