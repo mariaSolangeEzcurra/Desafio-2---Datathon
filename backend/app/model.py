@@ -112,10 +112,11 @@ class Actividad(Base):
     duracion_min = Column(Float, nullable=True)
     duracion_esperada_min = Column(Float, nullable=True)
     estado = Column(String, nullable=True)          # 'Completado', 'Inconcluso'
-    resultado = Column(String, nullable=True)       # 'OK', 'Fuera de Punto'
+    resultado = Column(String, nullable=True)       # 'En Punto', 'Fuera de Punto', 'Sin GPS', 'Sin Referencia Catastral'
     cmetfac = Column(String(10), nullable=True)
     promedio_lectura = Column(Float, nullable=True)
     distancia_metros = Column(Float, nullable=True)
+    estado_gps = Column(String(20), nullable=True, index=True)  # en_punto | fuera_de_punto | sin_gps | sin_referencia
     id_carga = Column(Integer, ForeignKey("registros_carga.id_carga"), nullable=True)
 
     conexion = relationship("Conexion", back_populates="actividades")
@@ -314,11 +315,24 @@ class RegistroCarga(Base):
     registros_insertados = Column(Integer, nullable=False)
     registros_error = Column(Integer, nullable=False, default=0)
     detalle_errores = Column(Text, nullable=True)  
+    filas_leidas = Column(Integer, nullable=True)   # filas del Excel leídas
+    duracion_ms = Column(Integer, nullable=True)    # duración del procesamiento
     usuario_id = Column(String, ForeignKey("usuarios.id_usuario"), nullable=True)
 
     usuario = relationship("Usuario")
     actividades = relationship("Actividad", back_populates="registro_carga", cascade="all, delete-orphan")
     resumenes_diarios = relationship("ResumenDiarioLector", back_populates="registro_carga", cascade="all, delete-orphan")
+
+class MetricaEndpoint(Base):
+    __tablename__ = "metricas_endpoint"
+
+    id = Column(Integer, primary_key=True, index=True)
+    fecha = Column(DateTime, default=func.now(), index=True)
+    metodo = Column(String(10), nullable=False)
+    ruta = Column(String, nullable=False, index=True)   # ruta plantilla, sin parámetros
+    estado_http = Column(Integer, nullable=False)
+    duracion_ms = Column(Float, nullable=False)
+
 
 class EvaluacionDesempeno(Base):
     __tablename__ = "evaluaciones_desempeno"
@@ -364,7 +378,7 @@ class OrdenCorte(Base):
     nleccor = Column(Integer, nullable=True)                 # Lectura de Corte
     cimpcrp = Column(String(10), nullable=True)              # Impedimento de Corte
     cobscrp = Column(String(255), nullable=True)             # Observacion de Corte
-    csitreg = Column(String(5), nullable=True, index=True)   # Situacion (E, S, N)
+    csitreg = Column(String(5), nullable=True, index=True)   # Situacion: E=ejecutada, S=sin accion, A=pendiente
     ccodacc = Column(String(10), nullable=True)              # Codigo de Accion
     cdesacc = Column(String, nullable=True)                  # Descripcion de la Accion
     

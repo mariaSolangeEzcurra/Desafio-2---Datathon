@@ -38,9 +38,10 @@ def listar_alertas(
 @router.post("/evaluar")
 def evaluar_alertas_diarias(
     fecha: Optional[date] = Query(None, description="Fecha a evaluar (por defecto la fecha actual)"),
+    modo_umbral: Optional[str] = Query(None, pattern="^(fijo|adaptativo)$", description="fijo (defecto) o adaptativo por zona"),
     db: Session = Depends(get_db)
 ):
-    total = AlertasService.evaluar_y_generar_alertas(db=db, fecha_evaluacion=fecha)
+    total = AlertasService.evaluar_y_generar_alertas(db=db, fecha_evaluacion=fecha, modo_umbral=modo_umbral)
     return {
         "mensaje": "Evaluación de KPIs completada con éxito.",
         "alertas_generadas": total

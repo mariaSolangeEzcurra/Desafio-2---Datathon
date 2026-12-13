@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from fastapi import HTTPException
 from app.model import Trabajador, ResumenDiarioLector, RegistroCarga
 from app.services.geo_utils import limpiar_fecha
+from app.services.carga_metricas import iniciar, ms_desde, registrar_fallo
 
 COLUMNAS_OBLIGATORIAS_REPORTE = {
     "CODIGO SEDAPAR", "NOMBRES", "CANTIDAD LECTURAS", 
@@ -94,6 +95,7 @@ def procesar_archivo_reporte_diario(
     db: Session, 
     usuario_id: str = None
 ) -> dict:
+    _t0 = iniciar()
     try:
         df = pd.read_excel(io.BytesIO(contents))
     except Exception as e:
@@ -213,11 +215,13 @@ def procesar_archivo_reporte_diario(
         log_carga.registros_error = registros_error        
         log_carga.detalle_errores = "\n".join(errores_filas[:50])[:2000] if errores_filas else None
         if total_procesados == 0 and registros_error > 0:
-            db.rollback()
+            registrar_fallo(db, filename, "Reporte Diario", "Lectura", len(df), errores_filas, _t0, usuario_id)
             raise HTTPException(
                 status_code=400,
                 detail=f"Error fatal en la plantilla. Ejemplos de falla: {errores_filas[:5]}"
             )
+        log_carga.filas_leidas = len(df)
+        log_carga.duracion_ms = ms_desde(_t0)
         db.commit()
     except HTTPException:
         raise

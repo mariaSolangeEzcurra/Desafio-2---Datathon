@@ -198,7 +198,7 @@ export default function CortesKPI({ idSeleccionado }) {
     ordenes_pendientes: 0,
     tasa_efectividad_porcentaje: 0,
     monto_total_deuda: 0,
-    monto_deuda_recuperada: 0,
+    monto_deuda_ejecutada: 0,
     monto_deuda_en_riesgo: 0,
   });
   const [resumen, setResumen] = useState({
@@ -365,11 +365,12 @@ export default function CortesKPI({ idSeleccionado }) {
       setDashboard({
         total_ordenes: dashboardData?.total_ordenes ?? 0,
         ordenes_ejecutadas: dashboardData?.ordenes_ejecutadas ?? 0,
+        ordenes_sin_accion: dashboardData?.ordenes_sin_accion ?? 0,
         ordenes_pendientes: dashboardData?.ordenes_pendientes ?? 0,
         tasa_efectividad_porcentaje:
           dashboardData?.tasa_efectividad_porcentaje ?? 0,
         monto_total_deuda: dashboardData?.monto_total_deuda ?? 0,
-        monto_deuda_recuperada: dashboardData?.monto_deuda_recuperada ?? 0,
+        monto_deuda_ejecutada: dashboardData?.monto_deuda_ejecutada ?? 0,
         monto_deuda_en_riesgo: dashboardData?.monto_deuda_en_riesgo ?? 0,
       });
 
@@ -441,10 +442,11 @@ export default function CortesKPI({ idSeleccionado }) {
   // ==========================================================
   const totalOrdenes = Number(dashboard.total_ordenes ?? 0);
   const ejecutadas = Number(dashboard.ordenes_ejecutadas ?? 0);
+  const sinAccion = Number(dashboard.ordenes_sin_accion ?? 0);
   const pendientes = Number(dashboard.ordenes_pendientes ?? 0);
   const efectividad = Number(dashboard.tasa_efectividad_porcentaje ?? 0);
   const deudaTotal = Number(dashboard.monto_total_deuda ?? 0);
-  const deudaRecuperada = Number(dashboard.monto_deuda_recuperada ?? 0);
+  const deudaEjecutada = Number(dashboard.monto_deuda_ejecutada ?? 0);
   const deudaRiesgo = Number(dashboard.monto_deuda_en_riesgo ?? 0);
 
   // ==========================================================
@@ -466,6 +468,14 @@ export default function CortesKPI({ idSeleccionado }) {
         "Cantidad de órdenes de corte que fueron ejecutadas durante el período seleccionado.",
       datos: "ordenes_ejecutadas",
       icon: CheckCircle2,
+    },
+    {
+      nombre: "Órdenes sin acción",
+      valor: sinAccion.toLocaleString("en-US"),
+      descripcion:
+        "Órdenes cuya situación es 'sin acción' (CSITREG = S): no se pudo ejecutar el corte. No cuentan como ejecutadas.",
+      datos: "ordenes_sin_accion",
+      icon: CircleAlert,
     },
     {
       nombre: "Órdenes pendientes",
@@ -493,11 +503,11 @@ export default function CortesKPI({ idSeleccionado }) {
       icon: DollarSign,
     },
     {
-      nombre: "Deuda recuperada",
-      valor: formatearMonto(deudaRecuperada),
+      nombre: "Deuda en órdenes ejecutadas",
+      valor: formatearMonto(deudaEjecutada),
       descripcion:
-        "Monto de deuda que ha sido recuperado.",
-      datos: "monto_deuda_recuperada",
+        "Suma de la deuda de las órdenes ejecutadas. No representa dinero cobrado: el sistema no registra pagos.",
+      datos: "monto_deuda_ejecutada",
       icon: CheckCircle2,
     },
     {
@@ -961,7 +971,7 @@ export default function CortesKPI({ idSeleccionado }) {
                     Situación de la deuda
                   </h2>
                   <p className="text-[10px] text-slate-400 mt-1">
-                    Comparativa de deuda total, recuperada y en riesgo.
+                    Comparativa de deuda total, en órdenes ejecutadas y en riesgo.
                   </p>
                 </div>
               </div>
@@ -976,10 +986,10 @@ export default function CortesKPI({ idSeleccionado }) {
                 </div>
                 <div className="rounded-xl bg-emerald-50 border border-emerald-100 p-4">
                   <p className="text-[9px] font-bold uppercase tracking-wide text-emerald-600">
-                    Recuperada
+                    En ejecutadas
                   </p>
                   <p className="text-lg font-bold text-emerald-700 mt-2 break-all">
-                    {formatearMonto(deudaRecuperada)}
+                    {formatearMonto(deudaEjecutada)}
                   </p>
                 </div>
                 <div className="rounded-xl bg-amber-50 border border-amber-100 p-4">

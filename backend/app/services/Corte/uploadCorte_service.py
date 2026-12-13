@@ -5,6 +5,7 @@ from datetime import datetime, time, date
 from sqlalchemy.orm import Session
 from fastapi import HTTPException
 from app.model import Zona, Conexion, RegistroCarga, OrdenCorte, Trabajador
+from app.services.carga_metricas import iniciar, ms_desde, registrar_fallo
 
 COLUMNAS_OBLIGATORIAS_CORTE = {
     "CCODPRG", "DGENPRG", "CMETFAC", "CTIPPRG", "CCODCNX", 
@@ -70,6 +71,7 @@ def procesar_archivo_cortes(
     proceso: str, 
     db: Session
 ) -> dict:
+    _t0 = iniciar()
     try:
         df = pd.read_excel(io.BytesIO(contents))
     except Exception as e:
@@ -212,7 +214,7 @@ def procesar_archivo_cortes(
                     nleccor=_to_int(row.get("NLECCOR"), default=0),
                     cimpcrp=_valor_o_none(row, "CIMPCRP"),
                     cobscrp=_valor_o_none(row, "COBSMDR") or _valor_o_none(row, "COBSCRP"),
-                    csitreg=str(_valor_o_none(row, "CSITREG") or "S").strip().upper(),
+                    csitreg=(str(_valor_o_none(row, "CSITREG")).strip().upper() if _valor_o_none(row, "CSITREG") else None),
                     ccodacc=_valor_o_none(row, "CCODACC"),
                     cdesacc=_valor_o_none(row, "CDESACC"),
                     hora=_to_int(row.get("HORA"), default=0),
@@ -242,12 +244,14 @@ def procesar_archivo_cortes(
         log_carga.detalle_errores = "\n".join(errores_filas[:50]) if errores_filas else None
 
         if registros_insertados == 0 and registros_error > 0:
-            db.rollback()
+            registrar_fallo(db, filename, "CORTE", proceso, len(filas), errores_filas, _t0)
             raise HTTPException(
                 status_code=400,
                 detail=f"No se insertó ningún registro de cortes. Muestra de errores: {errores_filas[:5]}"
             )
 
+        log_carga.filas_leidas = len(filas)
+        log_carga.duracion_ms = ms_desde(_t0)
         db.commit()
 
     except HTTPException:

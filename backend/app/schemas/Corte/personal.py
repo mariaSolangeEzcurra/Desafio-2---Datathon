@@ -7,10 +7,11 @@ class RendimientoPersonalItem(BaseModel):
     nombre_trabajador: str
     total_ordenes: int
     ejecutadas: int
+    sin_accion: int = 0
     pendientes: int
     tasa_efectividad: float
     deuda_asignada: float
-    deuda_recuperada: float
+    deuda_ejecutada: float
 
     model_config = ConfigDict(from_attributes=True)
 

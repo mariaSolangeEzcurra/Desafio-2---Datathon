@@ -66,7 +66,7 @@ export default function ReportesCortes() {
     financiero: {
       titulo: "Reporte financiero",
       descripcion:
-        "Reporte consolidado de deuda, dinero recuperado y deuda en riesgo por distrito y zona.",
+        "Reporte consolidado de deuda, deuda en órdenes ejecutadas, sin acción y deuda en riesgo por distrito y zona.",
         icono: (
     <span className="text-lg font-bold leading-none">
       S/
@@ -79,7 +79,8 @@ export default function ReportesCortes() {
         "Distrito",
         "Zona",
         "Deuda total",
-        "Dinero recuperado",
+        "Deuda en órdenes ejecutadas",
+        "Deuda sin acción",
         "Deuda en riesgo",
         "Conexiones procesadas",
       ],

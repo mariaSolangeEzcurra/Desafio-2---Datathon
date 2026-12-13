@@ -6,6 +6,8 @@ from sqlalchemy.orm import Session
 from sqlalchemy import func, case
 from openpyxl.utils import get_column_letter
 from app.model import OrdenCorte
+from app.services.Corte.clasificacion import (EJECUTADA, SIN_ACCION, PENDIENTE, SIN_CLASIFICAR,
+    contar_si, sumar_si, tasa_efectividad, clasificar_orden, condicion_sql)
 from app.services.Corte.alerta_service import evaluar_alertas_cortes
 
 class CortesReportesService:
@@ -80,11 +82,13 @@ class CortesReportesService:
             OrdenCorte.distrito.label("distrito"),
             col_zona.label("zona"),
             func.count(OrdenCorte.id_orden).label("total_ordenes"),
-            func.sum(case((OrdenCorte.dejecuc != None, 1), else_=0)).label("ordenes_ejecutadas"),
-            func.sum(case((OrdenCorte.dejecuc == None, 1), else_=0)).label("ordenes_pendientes"),
+            contar_si(OrdenCorte.csitreg, EJECUTADA).label("ordenes_ejecutadas"),
+            contar_si(OrdenCorte.csitreg, SIN_ACCION).label("ordenes_sin_accion"),
+            contar_si(OrdenCorte.csitreg, PENDIENTE).label("ordenes_pendientes"),
             func.sum(OrdenCorte.ntotdeu).label("deuda_total"),
-            func.sum(case((OrdenCorte.dejecuc != None, OrdenCorte.ntotdeu), else_=0)).label("dinero_recuperado"),
-            func.sum(case((OrdenCorte.dejecuc == None, OrdenCorte.ntotdeu), else_=0)).label("deuda_riesgo")
+            sumar_si(OrdenCorte.csitreg, EJECUTADA, OrdenCorte.ntotdeu).label("deuda_ejecutada"),
+            sumar_si(OrdenCorte.csitreg, SIN_ACCION, OrdenCorte.ntotdeu).label("deuda_sin_accion"),
+            sumar_si(OrdenCorte.csitreg, PENDIENTE, OrdenCorte.ntotdeu).label("deuda_riesgo")
         )
 
         if f_inicio:
@@ -100,9 +104,11 @@ class CortesReportesService:
                 "Zona / CMETFAC": r.zona or "-",
                 "Total Órdenes": r.total_ordenes or 0,
                 "Órdenes Ejecutadas": r.ordenes_ejecutadas or 0,
+                "Órdenes Sin Acción": r.ordenes_sin_accion or 0,
                 "Órdenes Pendientes": r.ordenes_pendientes or 0,
                 "Deuda Total (S/)": round(float(r.deuda_total or 0.0), 2),
-                "Dinero Recuperado (S/)": round(float(r.dinero_recuperado or 0.0), 2),
+                "Deuda en Órdenes Ejecutadas (S/)": round(float(r.deuda_ejecutada or 0.0), 2),
+                "Deuda en Órdenes Sin Acción (S/)": round(float(r.deuda_sin_accion or 0.0), 2),
                 "Deuda en Riesgo (S/)": round(float(r.deuda_riesgo or 0.0), 2)
             }
             for r in resumen
@@ -132,7 +138,7 @@ class CortesReportesService:
 
         query = db.query(OrdenCorte).filter(
             (OrdenCorte.cimpcrp != None) | 
-            (OrdenCorte.csitreg == 'S') | 
+            condicion_sql(OrdenCorte.csitreg, SIN_ACCION) | 
             (OrdenCorte.ccodacc != None)
         )
         if f_inicio:
@@ -180,9 +186,9 @@ class CortesReportesService:
             OrdenCorte.ccodprs.label("codigo_personal"),
             col_nombre.label("nombre_personal"),
             func.count(OrdenCorte.id_orden).label("total_asignadas"),
-            func.sum(case((OrdenCorte.dejecuc != None, 1), else_=0)).label("ejecutadas"),
-            func.sum(case((OrdenCorte.csitreg == 'S', 1), else_=0)).label("impedimentos"),
-            func.sum(case((OrdenCorte.dejecuc == None, 1), else_=0)).label("pendientes")
+            contar_si(OrdenCorte.csitreg, EJECUTADA).label("ejecutadas"),
+            contar_si(OrdenCorte.csitreg, SIN_ACCION).label("impedimentos"),
+            contar_si(OrdenCorte.csitreg, PENDIENTE).label("pendientes")
         )
 
         if f_inicio:
@@ -197,14 +203,14 @@ class CortesReportesService:
             total = r.total_asignadas or 0
             ejec = r.ejecutadas or 0
             imp = r.impedimentos or 0
-            pct_efectividad = round((ejec / total * 100), 2) if total > 0 else 0.0
+            pct_efectividad = tasa_efectividad(ejec, total)
 
             data.append({
                 "Código Operario": r.codigo_personal or "N/A",
                 "Nombre Operario": str(r.nombre_personal or "NO ASIGNADO"),
                 "Órdenes Asignadas": total,
                 "Cortes Ejecutados": ejec,
-                "Impedimentos Registrados": imp,
+                "Sin Acción / Impedimentos": imp,
                 "Órdenes Pendientes": r.pendientes or 0,
                 "% Efectividad Operativa": pct_efectividad
             })
@@ -213,7 +219,7 @@ class CortesReportesService:
         if df_personal.empty:
             df_personal = pd.DataFrame(columns=[
                 "Código Operario", "Nombre Operario", "Órdenes Asignadas", 
-                "Cortes Ejecutados", "Impedimentos Registrados", "Órdenes Pendientes", "% Efectividad Operativa"
+                "Cortes Ejecutados", "Sin Acción / Impedimentos", "Órdenes Pendientes", "% Efectividad Operativa"
             ])
 
         rango_str = f"_{CortesReportesService._fmt_fecha(f_inicio)}_a_{CortesReportesService._fmt_fecha(f_fin)}" if (f_inicio and f_fin) else ""

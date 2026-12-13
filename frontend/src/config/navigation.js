@@ -17,13 +17,13 @@ const navigation = [
     id: "dashboard_general",
     label: "Panel de Control General",
     icon: LayoutDashboard,
-    roles: ["Supervisor"],
+    roles: ["Supervisor", "Coordinador"],
   },
   {
     id: "proceso_lecturas",
     label: "Proceso: Lecturas",
     icon: Eye,
-    roles: ["Supervisor"],
+    roles: ["Supervisor", "Coordinador"],
     children: [
       { id: "lecturas_kpis", label: "KPI's de Lectura", icon: FileText }, 
       { id: "lecturas_personal", label: "Personal Asignado", icon: Users },
@@ -36,7 +36,7 @@ const navigation = [
       id: "proceso_cortes",
       label: "Proceso: Cortes",
       icon: Eye,
-      roles: ["Supervisor"],
+      roles: ["Supervisor", "Coordinador"],
       children: [
         { id: "cortes_kpis", label: "KPI's de Cortes", icon: FileText },
         { id: "cortes_personal", label: "Personal Asignado", icon: Users }, 

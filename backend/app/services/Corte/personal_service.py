@@ -3,6 +3,8 @@ from sqlalchemy import func, case
 from typing import Optional, Dict, Any, List
 from datetime import date, timedelta
 from app.model import OrdenCorte, Trabajador
+from app.services.Corte.clasificacion import (EJECUTADA, SIN_ACCION, PENDIENTE, SIN_CLASIFICAR,
+    contar_si, sumar_si, tasa_efectividad, clasificar_orden, condicion_sql)
 
 def _calcular_fechas_por_periodo(
     periodo: Optional[str] = None, 
@@ -33,17 +35,17 @@ def obtener_rendimiento_personal(
 ) -> List[Dict[str, Any]]:    
     f_inicio, f_fin = _calcular_fechas_por_periodo(periodo, fecha_inicio, fecha_fin)
 
-    es_ejecutada = OrdenCorte.dejecuc.isnot(None)
-    es_pendiente = OrdenCorte.dejecuc.is_(None)
+    c = OrdenCorte.csitreg
 
     query = db.query(
         func.coalesce(Trabajador.ccodprs, OrdenCorte.ccodprs, "SIN_CODIGO").label("ccodprs"),
         func.coalesce(Trabajador.nombre, "SIN ASIGNAR").label("nombre"),
         func.count(OrdenCorte.id_orden).label("total_asignadas"),
-        func.coalesce(func.sum(case((es_ejecutada, 1), else_=0)), 0).label("ejecutadas"),
-        func.coalesce(func.sum(case((es_pendiente, 1), else_=0)), 0).label("pendientes"),
+        contar_si(c, EJECUTADA).label("ejecutadas"),
+        contar_si(c, SIN_ACCION).label("sin_accion"),
+        contar_si(c, PENDIENTE).label("pendientes"),
         func.coalesce(func.sum(OrdenCorte.ntotdeu), 0.0).label("deuda_asignada"),
-        func.coalesce(func.sum(case((es_ejecutada, OrdenCorte.ntotdeu), else_=0.0)), 0.0).label("deuda_recuperada")
+        sumar_si(c, EJECUTADA, OrdenCorte.ntotdeu).label("deuda_ejecutada")
     ).outerjoin(Trabajador, OrdenCorte.ccodprs == Trabajador.ccodprs)
 
     if f_inicio:
@@ -68,10 +70,11 @@ def obtener_rendimiento_personal(
             "nombre_trabajador": r.nombre,
             "total_ordenes": total,
             "ejecutadas": ejecutadas,
+            "sin_accion": r.sin_accion,
             "pendientes": r.pendientes,
-            "tasa_efectividad": round((ejecutadas / total * 100), 2) if total > 0 else 0.0,
+            "tasa_efectividad": tasa_efectividad(ejecutadas, total),
             "deuda_asignada": round(float(r.deuda_asignada), 2),
-            "deuda_recuperada": round(float(r.deuda_recuperada), 2)
+            "deuda_ejecutada": round(float(r.deuda_ejecutada), 2)
         })
 
     return sorted(resultado, key=lambda x: x["ejecutadas"], reverse=True)

@@ -120,7 +120,7 @@ export default function CortesPersonalDesempeno() {
       totalEjecutadas: sum("ejecutadas"),
       totalPendientes: sum("pendientes"),
       deudaAsignada: sum("deuda_asignada"),
-      deudaRecuperada: sum("deuda_recuperada"),
+      deudaEjecutada: sum("deuda_ejecutada"),
       mejorEfectividad,
       menorEfectividad,
     });
@@ -623,20 +623,20 @@ export default function CortesPersonalDesempeno() {
               </div>
             </Tooltip>
 
-            {/* DEUDA RECUPERADA */}
+            {/* DEUDA EN ORDENES EJECUTADAS */}
             <Tooltip
-              title="Deuda recuperada"
-              text="Suma del monto total de deuda recuperada a partir de las órdenes ejecutadas."
+              title="Deuda en órdenes ejecutadas"
+              text="Suma de la deuda de las órdenes ejecutadas. No es dinero cobrado."
               width="w-80"
             >
               <div className="bg-white border border-emerald-200 rounded-2xl p-5 shadow-sm hover:shadow-md transition-all duration-200 cursor-help">
                 <div className="flex items-center justify-between gap-4">
                   <div>
                     <p className="text-[10px] font-bold uppercase tracking-wide text-emerald-600">
-                      Deuda recuperada
+                      Deuda en ejecutadas
                     </p>
                     <p className="text-2xl font-bold text-emerald-700 mt-2">
-                      {formatearMoneda(resumen.deudaRecuperada)}
+                      {formatearMoneda(resumen.deudaEjecutada)}
                     </p>
                   </div>
                   <div className="p-3 rounded-xl bg-emerald-50 text-emerald-600">
@@ -841,12 +841,13 @@ export default function CortesPersonalDesempeno() {
                   </th>
                   <th className="px-5 py-3 font-bold whitespace-nowrap bg-slate-50">Órdenes</th>
                   <th className="px-5 py-3 font-bold whitespace-nowrap bg-slate-50">Ejecutadas</th>
+                  <th className="px-5 py-3 font-bold whitespace-nowrap bg-slate-50">Sin acción</th>
                   <th className="px-5 py-3 font-bold whitespace-nowrap bg-slate-50">Pendientes</th>
                   <th className="px-5 py-3 font-bold whitespace-nowrap bg-slate-50 min-w-[140px]">
                     Efectividad
                   </th>
                   <th className="px-5 py-3 font-bold whitespace-nowrap bg-slate-50">Deuda asig.</th>
-                  <th className="px-5 py-3 font-bold whitespace-nowrap bg-slate-50">Deuda recup.</th>
+                  <th className="px-5 py-3 font-bold whitespace-nowrap bg-slate-50">Deuda ejec.</th>
                   <th className="px-5 py-3 font-bold text-center whitespace-nowrap bg-slate-50 min-w-[150px]">
                     Acción
                   </th>
@@ -903,6 +904,7 @@ export default function CortesPersonalDesempeno() {
                       </td>
                       <td className="px-5 py-4 text-slate-600">{t.total_ordenes ?? 0}</td>
                       <td className="px-5 py-4 text-slate-600">{t.ejecutadas ?? 0}</td>
+                      <td className="px-5 py-4 text-slate-600">{t.sin_accion ?? 0}</td>
                       <td className="px-5 py-4 text-slate-600">{t.pendientes ?? 0}</td>
                       <td className="px-5 py-4">
                         <div className="flex items-center gap-2">
@@ -919,7 +921,7 @@ export default function CortesPersonalDesempeno() {
                         {formatearMoneda(t.deuda_asignada)}
                       </td>
                       <td className="px-5 py-4 font-semibold text-emerald-700 whitespace-nowrap">
-                        {formatearMoneda(t.deuda_recuperada)}
+                        {formatearMoneda(t.deuda_ejecutada)}
                       </td>
                       <td className="px-5 py-4">
                         <div className="flex justify-center">
@@ -1180,8 +1182,8 @@ export default function CortesPersonalDesempeno() {
                         órdenes del operario.
                       </p>
                       <p className="text-[11px] text-slate-600">
-                        <strong>Deuda recuperada:</strong> monto efectivamente cobrado
-                        tras la ejecución.
+                        <strong>Deuda ejec.:</strong> deuda de las órdenes ejecutadas
+                        (no es dinero cobrado).
                       </p>
                     </div>
                   </div>

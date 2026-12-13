@@ -10,7 +10,8 @@ from app.model import (
     Zona, Ruta, Trabajador, Conexion, 
     Actividad, ActividadLectura, RegistroCarga
 )
-from app.services.geo_utils import limpiar_fecha
+from app.services.geo_utils import limpiar_fecha, clasificar_gps, ETIQUETA_GPS
+from app.services.carga_metricas import iniciar, ms_desde, registrar_fallo
 
 COLUMNAS_OBLIGATORIAS = {"CCODCNX", "CMETFAC", "DISTRITO", "DLECTUR"}
 
@@ -84,6 +85,7 @@ def procesar_archivo_excel(
     proceso: str, 
     db: Session
 ) -> dict: 
+    _t0 = iniciar()
     try:
         df = pd.read_excel(io.BytesIO(contents))
     except Exception as e:
@@ -233,11 +235,9 @@ def procesar_archivo_excel(
                 cgpslon = _to_float(_valor_o_none(row, "CGPSLON"))                
                 if (cgpslat is None or cgpslon is None) and (cutmx_real and cutmy_real):
                     cgpslat, cgpslon = convertir_utm_a_latlon(cutmx_real, cutmy_real, zona_num=19, northern=False)                
-                distancia_m = None
-                if cutmx_real and cutmy_real and conexion.utm_x and conexion.utm_y:
-                    distancia_m = calcular_distancia_utm(
-                        cutmx_real, cutmy_real, conexion.utm_x, conexion.utm_y
-                    )            
+                estado_gps, distancia_m = clasificar_gps(
+                    cutmx_real, cutmy_real, conexion.utm_x, conexion.utm_y
+                )            
                 actividad = Actividad(
                     actividad_id=act_id,
                     id_carga=id_carga_actual, 
@@ -246,7 +246,8 @@ def procesar_archivo_excel(
                     tipo_actividad=proceso,
                     fecha=dlectur.date(),
                     estado="Completado",
-                    resultado="Fuera de Punto" if (distancia_m and distancia_m > 50) else "OK",
+                    resultado=ETIQUETA_GPS[estado_gps],
+                    estado_gps=estado_gps,
                     cmetfac=cmetfac,
                     distancia_metros=distancia_m
                 )                
@@ -285,7 +286,7 @@ def procesar_archivo_excel(
             db.flush()
         registros_error = len(errores_filas)
         if registros_insertados == 0 and registros_error > 0:
-            db.rollback()
+            registrar_fallo(db, filename, "TI", proceso, len(filas), errores_filas, _t0)
             raise HTTPException(
                 status_code=400,
                 detail=f"No se insertó ningún registro. Muestra de errores: {errores_filas[:5]}"
@@ -295,6 +296,8 @@ def procesar_archivo_excel(
         log_carga.registros_insertados = registros_insertados
         log_carga.registros_error = registros_error
         log_carga.detalle_errores = "\n".join(errores_filas[:50]) if errores_filas else None
+        log_carga.filas_leidas = len(filas)
+        log_carga.duracion_ms = ms_desde(_t0)
         db.commit()
     except HTTPException:
         raise
