@@ -5,15 +5,15 @@ services:
     container_name: sedapar_db
     restart: always
     environment:
-      POSTGRES_USER: admin_sedapar
-      POSTGRES_PASSWORD: password_seguro_2026
-      POSTGRES_DB: db_operaciones_sedapar
+      POSTGRES_USER: ${POSTGRES_USER:?defina POSTGRES_USER en .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD en .env}
+      POSTGRES_DB: ${POSTGRES_DB:?defina POSTGRES_DB en .env}
     ports:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U admin_sedapar -d db_operaciones_sedapar"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 3s
       timeout: 5s
       retries: 5
@@ -26,7 +26,8 @@ services:
     ports:
       - "8000:8000"
     environment:
-      DATABASE_URL: postgresql://admin_sedapar:password_seguro_2026@db:5432/db_operaciones_sedapar
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      SECRET_KEY: ${SECRET_KEY:?defina SECRET_KEY en .env}
     depends_on:
       db:
         condition: service_healthy

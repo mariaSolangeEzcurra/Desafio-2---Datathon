@@ -1,6 +1,8 @@
 from app.database import engine
 from app import model
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
+from app.dependencies import (requiere_roles, ROLES_CARGAS_USUARIOS_CATALOGOS as _TI, ROLES_OPERATIVOS as _OPER,
+                              ROLES_KPI_REPORTES as _KPI, ROLES_GERENCIA as _GER, ROLES_AUTENTICADOS as _AUTH)
 from fastapi.middleware.cors import CORSMiddleware 
 from app.routers.auth import router as auth_router
 from app.routers.usuarios import router as usuarios_router
@@ -22,25 +24,30 @@ app.add_middleware(
 )
 
 app.include_router(auth_router)
-app.include_router(usuarios_router)
-app.include_router(catalogo_router)
-app.include_router(gerencia_router)
+app.include_router(usuarios_router, dependencies=[Depends(requiere_roles(*_TI))])
+app.include_router(catalogo_router, dependencies=[Depends(requiere_roles(*_AUTH))])
+app.include_router(gerencia_router, dependencies=[Depends(requiere_roles(*_GER))])
 
-app.include_router(uploadLectura.router)
-app.include_router(uploadReporteDiario.router)
-app.include_router(dashboard_kpis.router)
-app.include_router(personal_lectura.router)
-app.include_router(mapas.router)
-app.include_router(alertas.router)
-app.include_router(reportes.router)
+app.include_router(uploadLectura.router, dependencies=[Depends(requiere_roles(*_TI))])
+app.include_router(uploadReporteDiario.router, dependencies=[Depends(requiere_roles(*_TI))])
+app.include_router(dashboard_kpis.router, dependencies=[Depends(requiere_roles(*_KPI))])
+app.include_router(personal_lectura.router, dependencies=[Depends(requiere_roles(*_OPER))])
+app.include_router(mapas.router, dependencies=[Depends(requiere_roles(*_OPER))])
+app.include_router(alertas.router, dependencies=[Depends(requiere_roles(*_OPER))])
+app.include_router(reportes.router, dependencies=[Depends(requiere_roles(*_KPI))])
 
-app.include_router(uploadCorte.router)
-app.include_router(kpisCorte.router)
-app.include_router(mapa.router)
-app.include_router(reporte.router)
-app.include_router(personal_corte.router)
-app.include_router(alertas_corte.router)
+app.include_router(uploadCorte.router, dependencies=[Depends(requiere_roles(*_TI))])
+app.include_router(kpisCorte.router, dependencies=[Depends(requiere_roles(*_KPI))])
+app.include_router(mapa.router, dependencies=[Depends(requiere_roles(*_OPER))])
+app.include_router(reporte.router, dependencies=[Depends(requiere_roles(*_KPI))])
+app.include_router(personal_corte.router, dependencies=[Depends(requiere_roles(*_OPER))])
+app.include_router(alertas_corte.router, dependencies=[Depends(requiere_roles(*_OPER))])
 
 @app.get("/")
 def root():
     return {"status": "online"}
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok"}

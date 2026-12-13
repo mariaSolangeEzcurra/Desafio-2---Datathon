@@ -24,3 +24,14 @@ frontend/.vite/
 # Sistema
 .DS_Store
 Thumbs.db
+
+# Dependencias y datos (no versionar)
+node_modules/
+**/node_modules/
+backend/static/exports/
+*.db
+*.sqlite3
+*.xlsx
+*.xls
+.env.*
+!.env.example

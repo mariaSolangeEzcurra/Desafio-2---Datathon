@@ -9,7 +9,13 @@ from passlib.context import CryptContext
 from app import model
 from app.schemas.auth import LoginRequest, LoginPasswordRequest
 
-SECRET_KEY = os.getenv("SECRET_KEY", "clave")
+from dotenv import load_dotenv
+
+load_dotenv()
+
+SECRET_KEY = os.getenv("SECRET_KEY")
+if not SECRET_KEY or len(SECRET_KEY) < 32:
+    raise RuntimeError("SECRET_KEY es obligatoria y debe tener al menos 32 caracteres.")
 ALGORITHM = "HS256"
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
@@ -23,10 +29,11 @@ def decodificar_token(token: str):
     return jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
 
 def obtener_tipo_rol(rol: str) -> str:
-    rol = rol.lower()
+    rol = (rol or "").strip().lower()
     if "supervisor" in rol: return "Supervisor"
+    if "coordinador" in rol: return "Coordinador"
     if "gerencia" in rol: return "Gerencia"
-    if "ti" in rol: return "TI"
+    if "ti" in rol.replace("-", " ").split(): return "TI"
     return "Usuario"
 
 def autenticar_con_google(datos: LoginRequest, db: Session):
