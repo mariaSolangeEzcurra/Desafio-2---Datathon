@@ -37,12 +37,20 @@ def obtener_tipo_rol(rol: str) -> str:
     return "Usuario"
 
 def autenticar_con_google(datos: LoginRequest, db: Session):
+    client_id = os.getenv("GOOGLE_CLIENT_ID")
+    if not client_id:
+        raise HTTPException(status_code=503, detail="Login con Google no configurado")
     try:
-        id_info = id_token.verify_oauth2_token(datos.token_google, google_requests.Request())
+        # audience: rechaza ID tokens emitidos para otras aplicaciones de Google
+        id_info = id_token.verify_oauth2_token(
+            datos.token_google, google_requests.Request(), audience=client_id
+        )
         correo_google = id_info.get("email")
-    except Exception as e:
+    except Exception:
         raise HTTPException(status_code=401, detail="Token de Google inválido")
-    
+    if not correo_google or not id_info.get("email_verified", False):
+        raise HTTPException(status_code=401, detail="Token de Google inválido")
+
     usuario = db.query(model.Usuario).filter(model.Usuario.correo == correo_google).first()
     if not usuario or usuario.estado != "Activo":
         raise HTTPException(status_code=401, detail="Usuario no autorizado")
