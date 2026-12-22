@@ -5,7 +5,7 @@ from fastapi import HTTPException
 from typing import Optional, List
 import logging
 
-from app.model import Alerta, Intervencion, ResumenDiarioLector, Trabajador, Actividad, Usuario
+from app.model import Alerta, Conexion, Intervencion, ResumenDiarioLector, Trabajador, Actividad, Usuario, Zona
 from app.services.geo_utils import EN_PUNTO, FUERA_DE_PUNTO, SIN_GPS, SIN_REFERENCIA, metricas_gps
 from app.services.umbrales_adaptativos import ConfigUmbrales, REGLAS_LECTURA, umbral_para
 from app.services.jornadas import tabla_lectura
@@ -47,7 +47,8 @@ class AlertasService:
         if estado:
             query = query.filter(Alerta.estado_alerta == estado)
         if zona_id:
-            query = query.filter(Alerta.zona_id == zona_id)
+            # Acepta el ID de zona (Z-DIS-1001) o el grupo de facturación (1001)
+            query = query.filter((Alerta.zona_id == zona_id) | Alerta.zona.has(Zona.cmetfac == zona_id))
         if ccodprs:
             query = query.filter(Alerta.ccodprs == ccodprs)
 
@@ -127,6 +128,33 @@ class AlertasService:
         return reglas
 
     @staticmethod
+    def zonas_por_grupo(db: Session, fecha: Optional[date] = None) -> dict:
+        """Traduce (trabajador, grupo de facturación, fecha) al zona_id de la tabla zonas.
+
+        Alerta.zona_id es clave foránea de zonas ("Z-DIS-1001"), mientras que las actividades
+        guardan solo el grupo ("1001"). Si un trabajador tiene lecturas del mismo grupo en
+        varios distritos, se usa la zona con más lecturas.
+        """
+        total = func.count(Actividad.actividad_id)
+        consulta = (
+            db.query(Actividad.ccodprs, Actividad.cmetfac, Actividad.fecha, Zona.zona_id)
+            .join(Conexion, Conexion.ccodcnx == Actividad.ccodcnx)
+            .join(Zona, Zona.zona_id == Conexion.zona_id)
+            .filter(Zona.cmetfac == Actividad.cmetfac)
+        )
+        if fecha:
+            consulta = consulta.filter(func.date(Actividad.fecha) == fecha)
+        filas = (
+            consulta.group_by(Actividad.ccodprs, Actividad.cmetfac, Actividad.fecha, Zona.zona_id)
+            .order_by(total.desc(), Zona.zona_id)
+            .all()
+        )
+        zonas = {}
+        for ccodprs, cmetfac, dia, zona_id in filas:
+            zonas.setdefault((ccodprs, cmetfac, dia), zona_id)
+        return zonas
+
+    @staticmethod
     def evaluar_y_generar_alertas(db: Session, fecha_evaluacion: Optional[date] = None, modo_umbral: Optional[str] = None) -> int:
         """Evalúa los KPIs por trabajador y genera alertas automáticas.
 
@@ -148,9 +176,10 @@ class AlertasService:
         )
 
         try:
+            zonas = AlertasService.zonas_por_grupo(db, target_fecha)
+
             def registrar_alerta(ccodprs, zona, kpi_nombre, cod_kpi, valor, umbral, motivo, nivel_prioridad):
                 nonlocal alertas_creadas
-                zona_limpia = zona.strip() if isinstance(zona, str) and zona.strip() else None              
                 alerta_id = f"ALT-{str(ccodprs).strip()}-{target_fecha.strftime('%Y%m%d')}-{cod_kpi}"
                 
                 if alerta_id not in alertas_existentes:
@@ -162,7 +191,7 @@ class AlertasService:
                         fecha=target_fecha,
                         estado_alerta="Pendiente",
                         ccodprs=str(ccodprs).strip(),
-                        zona_id=zona_limpia,  
+                        zona_id=zonas.get((ccodprs, zona, target_fecha)),
                         valor_actual=round(float(valor), 2),
                         valor_umbral=float(umbral),
                         prioridad=nivel_prioridad
