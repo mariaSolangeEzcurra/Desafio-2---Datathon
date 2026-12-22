@@ -65,6 +65,7 @@ def recalcular_alertas(db) -> dict:
     )
     existentes = {a.alerta_id: a for a in db.query(Alerta).filter(Alerta.alerta_id.like("ALT-%-GPS") | Alerta.alerta_id.like("ALT-%-FUERA")).all()}
     vistos, actualizadas, nuevas = set(), 0, 0
+    zonas = AlertasService.zonas_por_grupo(db)
     for prs, zona, fecha, en_punto, fuera, sin_gps, sin_ref in grupos:
         for nombre, cod, valor, umbral, motivo, nivel in AlertasService.evaluar_reglas_gps(en_punto, fuera, sin_gps, sin_ref):
             aid = f"ALT-{str(prs).strip()}-{fecha.strftime('%Y%m%d')}-{cod}"
@@ -78,9 +79,8 @@ def recalcular_alertas(db) -> dict:
                 alerta.nivel = alerta.prioridad = nivel
                 actualizadas += 1
             else:
-                zona_limpia = zona.strip() if isinstance(zona, str) and zona.strip() else None
                 db.add(Alerta(alerta_id=aid, nivel=nivel, kpi=nombre, motivo=motivo, fecha=fecha,
-                              estado_alerta="Pendiente", ccodprs=str(prs).strip(), zona_id=zona_limpia,
+                              estado_alerta="Pendiente", ccodprs=str(prs).strip(), zona_id=zonas.get((prs, zona, fecha)),
                               valor_actual=round(float(valor), 2), valor_umbral=float(umbral), prioridad=nivel))
                 nuevas += 1
     obsoletas = sorted(a for a in existentes if a not in vistos)

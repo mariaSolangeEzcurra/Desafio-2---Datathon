@@ -46,7 +46,7 @@ class ReportesService:
             query_alertas = query_alertas.filter(Alerta.fecha <= f_fin)
             query_resumen = query_resumen.filter(ResumenDiarioLector.fecha <= f_fin)
         if zona_id:
-            query_alertas = query_alertas.filter(Alerta.zona_id == zona_id)
+            query_alertas = query_alertas.filter((Alerta.zona_id == zona_id) | Alerta.zona.has(Zona.cmetfac == zona_id))
             query_resumen = query_resumen.filter(ResumenDiarioLector.cmetfac == zona_id)
 
         total_alertas = query_alertas.count()
