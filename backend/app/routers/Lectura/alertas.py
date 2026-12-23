@@ -5,7 +5,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.model import Alerta
+from app.dependencies import obtener_usuario_actual
+from app.model import Alerta, Usuario
 from app.schemas.Lectura.alertas import AlertaResponse, CambiarEstadoAlertaRequest
 from app.services.Lectura.alertas_service import AlertasService
 
@@ -63,6 +64,7 @@ def obtener_detalle_alerta(
 def cambiar_estado_alerta(
     alerta_id: str,
     payload: CambiarEstadoAlertaRequest,
+    usuario: Usuario = Depends(obtener_usuario_actual),
     db: Session = Depends(get_db)
 ):
     return AlertasService.cambiar_estado_operativo(
@@ -70,5 +72,5 @@ def cambiar_estado_alerta(
         alerta_id=alerta_id,
         nuevo_estado=payload.estado_alerta,
         comentario=payload.comentario,
-        supervisor_id=payload.supervisor_id
+        supervisor_id=usuario.id_usuario
     )

@@ -2,7 +2,6 @@ import io
 import math
 from datetime import datetime, time
 import pandas as pd
-import utm
 from sqlalchemy.orm import Session
 from fastapi import HTTPException
 
@@ -10,7 +9,9 @@ from app.model import (
     Zona, Ruta, Trabajador, Conexion, 
     Actividad, ActividadLectura, RegistroCarga
 )
-from app.services.geo_utils import limpiar_fecha, clasificar_gps, ETIQUETA_GPS
+from app.services.geo_utils import (
+    limpiar_fecha, clasificar_gps, posicion_lector, COLUMNAS_GPS_LECTOR, ETIQUETA_GPS
+)
 from app.services.carga_metricas import iniciar, ms_desde, registrar_fallo
 
 COLUMNAS_OBLIGATORIAS = {"CCODCNX", "CMETFAC", "DISTRITO", "DLECTUR"}
@@ -42,16 +43,6 @@ def _to_float(valor):
         return val
     except (ValueError, TypeError):
         return None
-
-
-def convertir_utm_a_latlon(utm_x: float, utm_y: float, zona_num: int = 19, northern: bool = False):
-    if not utm_x or not utm_y:
-        return None, None
-    try:
-        lat, lon = utm.to_latlon(utm_x, utm_y, zona_num, northern=northern)
-        return float(lat), float(lon)  # Convierte numpy.float64 a float nativo
-    except Exception:
-        return None, None
 
 
 def construir_datetime_completo(raw_fecha, raw_h, raw_m, raw_s) -> datetime:
@@ -112,6 +103,12 @@ def procesar_archivo_excel(
     db.flush() 
     id_carga_actual = log_carga.id_carga
     filas = df.to_dict("records")
+    # Si el archivo no trae ninguna posición propia del lector no hay nada que validar:
+    # estado_gps queda vacío y esas lecturas no cuentan en la cobertura ni generan alertas GPS.
+    archivo_con_gps = all(col in df.columns for col in COLUMNAS_GPS_LECTOR) and any(
+        posicion_lector(*(_valor_o_none(f, c) for c in (*COLUMNAS_GPS_LECTOR, "CUTMX", "CUTMY")))[2] is not None
+        for f in filas
+    )
     zonas_keys = set()
     rutas_ids = set()
     trabajadores_ids = set()
@@ -194,8 +191,11 @@ def procesar_archivo_excel(
                 categoria = str(_valor_o_none(row, "CATEGORIA") or "").strip() or None
                 condicion = str(_valor_o_none(row, "CONDICION") or "").strip() or None
                 cnromdr = str(_valor_o_none(row, "CNROMDR") or "").strip() or None                
-                utm_x_ref = _to_float(_valor_o_none(row, "UTM_X")) or _to_float(_valor_o_none(row, "CUTMX_REF"))
-                utm_y_ref = _to_float(_valor_o_none(row, "UTM_Y")) or _to_float(_valor_o_none(row, "CUTMY_REF"))                                
+                # CUTMX/CUTMY es la ubicación fija de la conexión (no la del lector)
+                cutmx = _to_float(_valor_o_none(row, "CUTMX"))
+                cutmy = _to_float(_valor_o_none(row, "CUTMY"))
+                utm_x_ref = _to_float(_valor_o_none(row, "UTM_X")) or _to_float(_valor_o_none(row, "CUTMX_REF")) or cutmx
+                utm_y_ref = _to_float(_valor_o_none(row, "UTM_Y")) or _to_float(_valor_o_none(row, "CUTMY_REF")) or cutmy
                 if not conexion:
                     conexion = Conexion(
                         ccodcnx=ccodcnx,
@@ -215,8 +215,8 @@ def procesar_archivo_excel(
                     if categoria: conexion.categoria = categoria
                     if condicion: conexion.condicion = condicion
                     if cnromdr: conexion.cnromdr = cnromdr
-                    if utm_x_ref and not conexion.utm_x: conexion.utm_x = utm_x_ref
-                    if utm_y_ref and not conexion.utm_y: conexion.utm_y = utm_y_ref
+                    if utm_x_ref and utm_y_ref:
+                        conexion.utm_x, conexion.utm_y = utm_x_ref, utm_y_ref
                 dlectur = construir_datetime_completo(
                     _valor_o_none(row, "DLECTUR"),
                     _valor_o_none(row, "HORA"),
@@ -229,15 +229,13 @@ def procesar_archivo_excel(
                 if act_id in actividades_existentes:
                     errores_filas.append(f"Fila {fila_excel}: La actividad {act_id} ya existe.")
                     continue         
-                cutmx_real = _to_float(_valor_o_none(row, "CUTMX"))
-                cutmy_real = _to_float(_valor_o_none(row, "CUTMY"))                
-                cgpslat = _to_float(_valor_o_none(row, "CGPSLAT"))
-                cgpslon = _to_float(_valor_o_none(row, "CGPSLON"))                
-                if (cgpslat is None or cgpslon is None) and (cutmx_real and cutmy_real):
-                    cgpslat, cgpslon = convertir_utm_a_latlon(cutmx_real, cutmy_real, zona_num=19, northern=False)                
-                estado_gps, distancia_m = clasificar_gps(
-                    cutmx_real, cutmy_real, conexion.utm_x, conexion.utm_y
-                )            
+                # Posición del lector: solo CGPSLAT/CGPSLON
+                cgpslat, cgpslon, x_lector, y_lector = posicion_lector(
+                    _valor_o_none(row, "CGPSLAT"), _valor_o_none(row, "CGPSLON"), cutmx, cutmy
+                )
+                estado_gps, distancia_m = None, None
+                if archivo_con_gps:
+                    estado_gps, distancia_m = clasificar_gps(x_lector, y_lector, conexion.utm_x, conexion.utm_y)
                 actividad = Actividad(
                     actividad_id=act_id,
                     id_carga=id_carga_actual, 
@@ -246,7 +244,7 @@ def procesar_archivo_excel(
                     tipo_actividad=proceso,
                     fecha=dlectur.date(),
                     estado="Completado",
-                    resultado=ETIQUETA_GPS[estado_gps],
+                    resultado=ETIQUETA_GPS.get(estado_gps, "GPS no incluido"),
                     estado_gps=estado_gps,
                     cmetfac=cmetfac,
                     distancia_metros=distancia_m
@@ -263,8 +261,8 @@ def procesar_archivo_excel(
                     cperfac=cperfac,
                     cgpslat=cgpslat,
                     cgpslon=cgpslon,
-                    cutmx=cutmx_real,
-                    cutmy=cutmy_real
+                    cutmx=cutmx,
+                    cutmy=cutmy
                 )                
                 actividades_a_crear.append(actividad)
                 detalles_a_crear.append(detalle)

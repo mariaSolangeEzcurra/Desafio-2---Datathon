@@ -2,7 +2,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import or_, and_
 from datetime import date, timedelta
 from typing import Optional
-from app.services.geo_utils import RADIO_FUERA_PUNTO_M
+from app.services.geo_utils import RADIO_FUERA_PUNTO_M, convertir_utm_a_latlon
 from app.model import (
     Actividad, ActividadLectura, Conexion, 
     CatalogoImpedimento, CatalogoObservacion, Impedimento, Observacion
@@ -46,6 +46,14 @@ class MapasService:
             return None, None
 
     @classmethod
+    def _ubicacion_conexion(cls, cnx) -> tuple[float | None, float | None]:
+        """Ubicación de la conexión en grados, a partir de su coordenada UTM."""
+        lat, lng = cls._sanitizar_coordenada(*convertir_utm_a_latlon(cnx.utm_x, cnx.utm_y))
+        if lat is None:
+            lat, lng = cls._sanitizar_coordenada(cnx.latitud_real, cnx.longitud_real)
+        return lat, lng
+
+    @classmethod
     def obtener_discrepancias_espaciales(
         cls, 
         db: Session, 
@@ -78,9 +86,7 @@ class MapasService:
             lat_real, lng_real = cls._sanitizar_coordenada(det.cgpslat, det.cgpslon)
             if lat_real is None or lng_real is None:
                 continue 
-            raw_lat_teo = getattr(cnx, 'latitud_real', getattr(cnx, 'CUTMY', None))
-            raw_lng_teo = getattr(cnx, 'longitud_real', getattr(cnx, 'CUTMX', None))
-            lat_teo, lng_teo = cls._sanitizar_coordenada(raw_lat_teo, raw_lng_teo)
+            lat_teo, lng_teo = cls._ubicacion_conexion(cnx)
 
             marcadores_desfase.append({
                 "ccodcnx": cnx.ccodcnx,
@@ -151,9 +157,7 @@ class MapasService:
         for det, act, cnx, desc_imp, desc_obs in resultados:
             lat, lng = cls._sanitizar_coordenada(det.cgpslat, det.cgpslon)
             if lat is None or lng is None:
-                raw_lat_teo = getattr(cnx, 'latitud_real', getattr(cnx, 'CUTMY', None))
-                raw_lng_teo = getattr(cnx, 'longitud_real', getattr(cnx, 'CUTMX', None))
-                lat, lng = cls._sanitizar_coordenada(raw_lat_teo, raw_lng_teo)
+                lat, lng = cls._ubicacion_conexion(cnx)
 
             if lat is None or lng is None:
                 continue

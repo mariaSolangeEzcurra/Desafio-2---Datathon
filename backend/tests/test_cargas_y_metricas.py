@@ -6,8 +6,11 @@ import pandas as pd
 import pytest
 
 from app import model
+from app.services.geo_utils import convertir_utm_a_latlon
 
 PRS_LECTURA = "00000001"
+# Posición del lector (lat, lon) a 10 m y a 200 m al este de la conexión sintética
+LECTOR = {d: convertir_utm_a_latlon(280000.0 + d, 8100000.0) for d in (10, 200)}
 
 
 def _excel(df) -> bytes:
@@ -24,8 +27,8 @@ def _lecturas_df(n=4):
             "DLECTUR": "2026-03-01", "HORA": 8, "MIN": i, "SEGUNDO": 0,
             # i=0 en punto, 1 fuera de punto, 2 sin GPS, 3 sin referencia
             "UTM_X": None if i == 3 else 280000.0, "UTM_Y": None if i == 3 else 8100000.0,
-            "CUTMX": None if i == 2 else 280000.0 + (200.0 if i == 1 else 10.0),
-            "CUTMY": None if i == 2 else 8100000.0,
+            "CGPSLAT": None if i == 2 else LECTOR[200 if i == 1 else 10][0],
+            "CGPSLON": None if i == 2 else LECTOR[200 if i == 1 else 10][1],
         })
     return pd.DataFrame(filas)
 

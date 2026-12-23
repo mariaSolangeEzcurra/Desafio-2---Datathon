@@ -12,6 +12,10 @@ Reglas de seguridad:
   * Alertas que ya no se dispararían con la regla nueva NO se modifican: se
     listan como "obsoletas" para que las revise un supervisor.
   * Solo se tocan las actividades con detalle de lectura (ActividadLectura).
+  * La referencia de cada conexión se corrige con CUTMX/CUTMY de sus lecturas, que es
+    la ubicación fija de la conexión en los archivos de la empresa.
+  * El GPS guardado que solo copia esa coordenada no se toma como posición del lector.
+    Las cargas que no traen ningún GPS del lector quedan sin estado (no evaluadas).
 """
 import argparse
 from collections import defaultdict
@@ -22,29 +26,59 @@ from sqlalchemy import case, func
 from app.database import SessionLocal
 from app.model import Actividad, ActividadLectura, Alerta, Conexion
 from app.services.geo_utils import (
-    ETIQUETA_GPS, ESTADOS_GPS, RADIO_FUERA_PUNTO_M, clasificar_gps,
+    ETIQUETA_GPS, ESTADOS_GPS, RADIO_FUERA_PUNTO_M, clasificar_gps, coordenada_valida, posicion_lector,
 )
 from app.services.Lectura.alertas_service import AlertasService
 
 CODIGOS_GPS = {"GPS": "Cobertura georreferenciada", "FUERA": "Actividades fuera de punto"}
 
 
+def corregir_referencias(db) -> int:
+    """Asigna a cada conexión la coordenada CUTMX/CUTMY de sus lecturas. Devuelve cuántas cambian."""
+    ubicacion = {}
+    for cnx, x, y in (
+        db.query(Actividad.ccodcnx, ActividadLectura.cutmx, ActividadLectura.cutmy)
+        .join(ActividadLectura, ActividadLectura.actividad_id == Actividad.actividad_id)
+        .order_by(Actividad.fecha)
+    ):
+        if coordenada_valida(x) and coordenada_valida(y):
+            ubicacion.setdefault(cnx, (x, y))
+    cambios = [
+        {"ccodcnx": cnx, "utm_x": ubicacion[cnx][0], "utm_y": ubicacion[cnx][1]}
+        for cnx, x, y in db.query(Conexion.ccodcnx, Conexion.utm_x, Conexion.utm_y)
+        if cnx in ubicacion and ubicacion[cnx] != (x, y)
+    ]
+    db.bulk_update_mappings(Conexion, cambios)
+    db.flush()
+    db.expire_all()
+    return len(cambios)
+
+
 def recalcular_actividades(db, lote: int = 5000, radio: float = None) -> dict:
     radio = RADIO_FUERA_PUNTO_M if radio is None else radio
     filas = (
-        db.query(Actividad, ActividadLectura.cutmx, ActividadLectura.cutmy, Conexion.utm_x, Conexion.utm_y)
+        db.query(Actividad, ActividadLectura.cgpslat, ActividadLectura.cgpslon,
+                 ActividadLectura.cutmx, ActividadLectura.cutmy, Conexion.utm_x, Conexion.utm_y)
         .join(ActividadLectura, ActividadLectura.actividad_id == Actividad.actividad_id)
         .outerjoin(Conexion, Conexion.ccodcnx == Actividad.ccodcnx)
-        .yield_per(lote)
     )
+    # Cargas con al menos una posición propia del lector; las demás no se evalúan
+    cargas_con_gps = {
+        act.id_carga for act, lat, lon, cx, cy, _, _ in filas.yield_per(lote)
+        if posicion_lector(lat, lon, cx, cy)[2] is not None
+    }
     antes, despues, cambiadas = defaultdict(int), defaultdict(int), 0
-    for act, x, y, xr, yr in filas:
-        estado, dist = clasificar_gps(x, y, xr, yr, radio)
+    for act, lat, lon, cx, cy, xr, yr in filas.yield_per(lote):
+        estado, dist = None, None
+        if act.id_carga in cargas_con_gps:
+            _, _, x, y = posicion_lector(lat, lon, cx, cy)
+            estado, dist = clasificar_gps(x, y, xr, yr, radio)
+        etiqueta = ETIQUETA_GPS.get(estado, "GPS no incluido")
         antes[act.estado_gps or "sin_calcular"] += 1
-        despues[estado] += 1
-        if (act.estado_gps, act.resultado, act.distancia_metros) != (estado, ETIQUETA_GPS[estado], dist):
+        despues[estado or "no_evaluada"] += 1
+        if (act.estado_gps, act.resultado, act.distancia_metros) != (estado, etiqueta, dist):
             cambiadas += 1
-            act.estado_gps, act.resultado, act.distancia_metros = estado, ETIQUETA_GPS[estado], dist
+            act.estado_gps, act.resultado, act.distancia_metros = estado, etiqueta, dist
     db.flush()
     return {"antes": dict(antes), "despues": dict(despues), "actividades_modificadas": cambiadas}
 
@@ -97,6 +131,7 @@ def main():
     try:
         print(f"Radio fuera de punto: {RADIO_FUERA_PUNTO_M} m | modo: {'APLICAR' if args.aplicar else 'SIMULACION'}")
         # Una sola transacción: en simulación se calcula todo y se hace rollback.
+        print("Conexiones con referencia corregida:", corregir_referencias(db))
         print("Actividades:", recalcular_actividades(db))
         print("Alertas:", recalcular_alertas(db))
         if args.aplicar:

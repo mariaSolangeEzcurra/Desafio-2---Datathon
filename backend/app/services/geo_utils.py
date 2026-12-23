@@ -3,6 +3,7 @@ import os
 from datetime import datetime
 from math import radians, sin, cos, sqrt, atan2
 import pandas as pd
+import utm
 
 # Único radio de tolerancia (m) para considerar una lectura "fuera de punto".
 # Configurable con la variable de entorno RADIO_FUERA_PUNTO_M (por defecto 50).
@@ -87,8 +88,53 @@ def coordenada_valida(valor) -> bool:
     return math.isfinite(v) and v != 0.0
 
 
+# Si el GPS informado está a menos de esta distancia (m) de la coordenada de la conexión,
+# se considera una copia de ella convertida a grados y no una captura del lector.
+TOLERANCIA_COPIA_M = 0.05
+COLUMNAS_GPS_LECTOR = ("CGPSLAT", "CGPSLON")
+
+
+def _grados(valor, tipo: str) -> float | None:
+    """Latitud o longitud en grados dentro de la región, o None si no es utilizable."""
+    minimo, maximo = (LAT_MIN, LAT_MAX) if tipo == "lat" else (LON_MIN, LON_MAX)
+    try:
+        v = float(valor)
+    except (TypeError, ValueError):
+        return limpiar_coordenada(valor, tipo)
+    if math.isfinite(v) and minimo <= v <= maximo:
+        return v
+    return limpiar_coordenada(valor, tipo) if math.isfinite(v) else None
+
+
+def posicion_lector(lat, lon, x_conexion=None, y_conexion=None):
+    """Posición registrada por el lector: (lat, lon, x, y) en grados y UTM 19S (WGS 84).
+
+    Devuelve cuatro None si no hay GPS válido o si es una copia de la coordenada de la
+    conexión (CUTMX/CUTMY), que no informa dónde estuvo el lector.
+    """
+    lat, lon = _grados(lat, "lat"), _grados(lon, "lon")
+    if lat is None or lon is None:
+        return None, None, None, None
+    x, y, _, _ = utm.from_latlon(lat, lon, 19, "K")
+    x, y = float(x), float(y)
+    if coordenada_valida(x_conexion) and coordenada_valida(y_conexion):
+        if math.hypot(x - float(x_conexion), y - float(y_conexion)) < TOLERANCIA_COPIA_M:
+            return None, None, None, None
+    return lat, lon, x, y
+
+
+def convertir_utm_a_latlon(utm_x: float, utm_y: float, zona_num: int = 19, northern: bool = False):
+    if not utm_x or not utm_y:
+        return None, None
+    try:
+        lat, lon = utm.to_latlon(utm_x, utm_y, zona_num, northern=northern)
+        return float(lat), float(lon)  # Convierte numpy.float64 a float nativo
+    except Exception:
+        return None, None
+
+
 def clasificar_gps(x, y, x_ref, y_ref, radio: float | None = None):
-    """Clasifica una lectura. Devuelve (estado, distancia_m | None).
+    """Compara la posición del lector (x, y) con la de la conexión (x_ref, y_ref). Devuelve (estado, distancia_m | None).
 
     Orden de precedencia (estados excluyentes):
       1. sin GPS: la lectura no trae coordenadas válidas.

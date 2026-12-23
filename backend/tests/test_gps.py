@@ -5,7 +5,7 @@ import pytest
 from app import model
 from app.services import geo_utils as g
 from app.services.geo_utils import (EN_PUNTO, FUERA_DE_PUNTO, SIN_GPS, SIN_REFERENCIA,
-                                    clasificar_gps, metricas_gps)
+                                    clasificar_gps, convertir_utm_a_latlon, metricas_gps, posicion_lector)
 from app.services.Lectura.alertas_service import AlertasService
 from app.services.Lectura.dashboard_kpis_service import KpiLecturaService
 
@@ -89,7 +89,9 @@ def _sembrar(db):
         est, dist = clasificar_gps(x, y, REF[0] if cnx == "C1" else None, REF[1] if cnx == "C1" else None)
         db.add(model.Actividad(actividad_id=aid, ccodcnx=cnx, ccodprs="T1", tipo_actividad="Lectura",
                                fecha=date(2026, 3, 1), cmetfac="0001", estado_gps=est, distancia_metros=dist))
-        db.add(model.ActividadLectura(actividad_id=aid, cutmx=x, cutmy=y))
+        lat, lon = convertir_utm_a_latlon(x, y)
+        db.add(model.ActividadLectura(actividad_id=aid, cgpslat=lat, cgpslon=lon,
+                                      cutmx=REF[0] if cnx == "C1" else None, cutmy=REF[1] if cnx == "C1" else None))
     db.commit()
 
 

@@ -28,7 +28,6 @@ import {
   obtenerDetalleAlerta,
   cambiarEstadoAlerta,
 } from "../../services/alertasService";
-import { obtenerUsuarios } from "../../services/usuarioService";
 
 // ============================================================
 // COMPONENTE PRINCIPAL
@@ -118,50 +117,6 @@ export default function Alertas() {
     setFechaFiltro(valor);
     if (valor) {
       setPeriodoFiltro("");
-    }
-  };
-
-  // ==========================================================
-  // OBTENER NOMBRE COMPLETO DEL USUARIO
-  // ==========================================================
-  const obtenerNombreUsuario = (usuario) => {
-    if (!usuario) return "";
-    const nombres = usuario.nombres || usuario.nombre || usuario.name || "";
-    const apellidos = usuario.apellidos || usuario.apellido || "";
-    const nombreCompleto = `${nombres} ${apellidos}`.trim();
-    if (nombreCompleto) {
-      return nombreCompleto;
-    }
-    return (
-      usuario.nombre_completo ||
-      usuario.full_name ||
-      usuario.usuario ||
-      usuario.correo ||
-      ""
-    );
-  };
-
-  // ==========================================================
-  // BUSCAR NOMBRE DEL SUPERVISOR
-  // ==========================================================
-  const buscarNombreSupervisor = async (supervisorId) => {
-    if (!supervisorId) {
-      return "";
-    }
-    try {
-      const usuarios = await obtenerUsuarios();
-      const usuarioEncontrado = usuarios.find(
-        (u) =>
-          String(u.id_usuario || "").trim() ===
-          String(supervisorId || "").trim()
-      );
-      if (!usuarioEncontrado) {
-        return "";
-      }
-      return obtenerNombreUsuario(usuarioEncontrado);
-    } catch (error) {
-      console.error("Error buscando nombre del supervisor:", error);
-      return "";
     }
   };
 
@@ -300,12 +255,7 @@ export default function Alertas() {
       const data = await obtenerDetalleAlerta(alertaId);
       setDetalle(data);
       setComentario(data?.comentario_resolucion || "");
-      if (data?.supervisor_id) {
-        const nombre = await buscarNombreSupervisor(data.supervisor_id);
-        setSupervisorNombre(nombre);
-      } else {
-        setSupervisorNombre("");
-      }
+      setSupervisorNombre(data?.supervisor_nombre || "");
       setMostrarDetalle(true);
     } catch (error) {
       console.error("Error obteniendo detalle:", error);
@@ -325,49 +275,6 @@ export default function Alertas() {
     try {
       setError("");
       // ------------------------------------------------------
-      // USUARIO ACTIVO
-      // ------------------------------------------------------
-      const usuarioGuardado = localStorage.getItem("usuario");
-      let usuario = null;
-      try {
-        usuario = usuarioGuardado ? JSON.parse(usuarioGuardado) : null;
-      } catch {
-        usuario = null;
-      }
-      if (!usuario?.correo) {
-        throw new Error(
-          "No se pudo identificar el correo del usuario activo."
-        );
-      }
-      // ------------------------------------------------------
-      // OBTENER USUARIOS
-      // ------------------------------------------------------
-      const usuarios = await obtenerUsuarios();
-      // ------------------------------------------------------
-      // BUSCAR USUARIO POR CORREO
-      // ------------------------------------------------------
-      const usuarioBD = usuarios.find(
-        (u) =>
-          String(u.correo || "").trim().toLowerCase() ===
-          String(usuario.correo || "").trim().toLowerCase()
-      );
-      if (!usuarioBD) {
-        throw new Error(
-          `No se encontró en la base de datos al usuario con correo ${usuario.correo}.`
-        );
-      }
-      // ------------------------------------------------------
-      // ID SUPERVISOR
-      // ------------------------------------------------------
-      const supervisorId = usuarioBD.id_usuario;
-      if (!supervisorId) {
-        throw new Error("El usuario encontrado no tiene id_usuario.");
-      }
-      // ------------------------------------------------------
-      // NOMBRE SUPERVISOR
-      // ------------------------------------------------------
-      const nombreSupervisor = obtenerNombreUsuario(usuarioBD);
-      // ------------------------------------------------------
       // VALIDAR COMENTARIO
       // ------------------------------------------------------
       if (!comentario.trim()) {
@@ -377,24 +284,15 @@ export default function Alertas() {
       }
       // ------------------------------------------------------
       // ACTUALIZAR
+      // El servidor registra al usuario de la sesión.
       // ------------------------------------------------------
-      await cambiarEstadoAlerta(detalle.alerta_id, {
+      const actualizada = await cambiarEstadoAlerta(detalle.alerta_id, {
         estado_alerta: detalle.estado_alerta,
         comentario: comentario.trim(),
-        supervisor_id: supervisorId,
       });
-      // ------------------------------------------------------
-      // ACTUALIZAR DATOS VISUALES
-      // ------------------------------------------------------
-      setSupervisorNombre(nombreSupervisor);
-      setDetalle((prev) => ({
-        ...prev,
-        supervisor_id: supervisorId,
-        comentario_resolucion: comentario.trim(),
-      }));
       setMensaje(
         `Alerta actualizada correctamente por ${
-          nombreSupervisor || "el supervisor"
+          actualizada?.supervisor_nombre || "el supervisor"
         }.`
       );
       // ------------------------------------------------------

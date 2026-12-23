@@ -282,6 +282,11 @@ class Alerta(Base):
     supervisor = relationship("Usuario", back_populates="alertas_revisadas")
     intervenciones = relationship("Intervencion", back_populates="alerta")
 
+    @property
+    def supervisor_nombre(self):
+        """Nombre de quien atendió la alerta, o None si nadie la ha atendido."""
+        return self.supervisor.nombre if self.supervisor else None
+
     __table_args__ = (
         UniqueConstraint("ccodprs", "kpi", "fecha", name="uq_alerta_ccodprs_kpi_fecha"),
     )

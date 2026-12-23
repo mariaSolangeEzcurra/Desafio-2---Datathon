@@ -109,7 +109,8 @@ class KpiLecturaService:
             Trabajador.nombre,
             func.sum(ResumenDiarioLector.lecturas_realizadas).label("total_lecturas"),
             func.avg(ResumenDiarioLector.eficiencia).label("eficiencia_prom"),
-            func.avg(ResumenDiarioLector.promedio_min).label("tiempo_prom")
+            func.avg(ResumenDiarioLector.promedio_min).label("tiempo_prom"),
+            func.sum(ResumenDiarioLector.duracion_total_min).label("duracion_total")
         ).join(ResumenDiarioLector, Trabajador.ccodprs == ResumenDiarioLector.ccodprs)
         
         if f_inicio and f_fin:
@@ -127,6 +128,7 @@ class KpiLecturaService:
                 "nombre": r.nombre,
                 "total_lecturas": int(r.total_lecturas or 0),
                 "eficiencia_promedio": round(float(r.eficiencia_prom or 0.0), 2),
-                "promedio_min_por_lectura": round(float(r.tiempo_prom or 0.0), 2)
+                "promedio_min_por_lectura": round(float(r.tiempo_prom or 0.0), 2),
+                "duracion_total_min": round(float(r.duracion_total or 0.0), 2)
             })
         return ranking

@@ -17,6 +17,7 @@ class AlertaResponse(BaseModel):
     zona_id: Optional[str] = None
     ccodprs: Optional[str] = None
     supervisor_id: Optional[str] = None
+    supervisor_nombre: Optional[str] = None
     valor_actual: Optional[float] = None
     valor_umbral: Optional[float] = None
     prioridad: Optional[str] = None
@@ -26,6 +27,7 @@ class AlertaResponse(BaseModel):
 
 
 class CambiarEstadoAlertaRequest(BaseModel):
+    """No incluye al supervisor: se toma del usuario autenticado."""
     estado_alerta: EstadoAlertaEnum = Field(
         ..., 
         description="Nuevo estado: 'Pendiente', 'En Revisión', 'Escalada', 'Resuelto'"
@@ -34,8 +36,4 @@ class CambiarEstadoAlertaRequest(BaseModel):
         ..., 
         min_length=1, 
         description="Observación o detalle del porqué del cambio de estado"
-    )
-    supervisor_id: Optional[str] = Field(
-        None, 
-        description="ID del supervisor que realiza la acción (ej. 'SUP-001')"
     )

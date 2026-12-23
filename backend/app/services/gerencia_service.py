@@ -77,9 +77,10 @@ def obtener_ranking_personal_service(
             continue
         ficha = PersonalService.obtener_ficha_trabajador(db=db, ccodprs=ccodprs)
         nombre = item_dict.get("nombre", "Desconocido")
-        eficiencia_val = item_dict.get("eficiencia", 0.0)
-        lecturas_val = item_dict.get("lecturas_realizadas", item_dict.get("total_lecturas", 0))
-        duracion_val = item_dict.get("duracion_total_min", item_dict.get("tiempo_min", 0.0))
+        # Valores del periodo consultado; la ficha solo aporta la última ruta y el último grupo.
+        eficiencia_val = item_dict.get("eficiencia_promedio", 0.0)
+        lecturas_val = item_dict.get("total_lecturas", 0)
+        duracion_val = item_dict.get("duracion_total_min", 0.0)
         ruta_val = "Sin ruta"
         cmet_val = "Sin metfac"
         if ficha:
@@ -92,12 +93,6 @@ def obtener_ranking_personal_service(
                 
                 ruta_val = h_dict.get("ruta_id", "Sin ruta")
                 cmet_val = h_dict.get("cmetfac", "Sin metfac")
-                if not eficiencia_val and "eficiencia" in h_dict:
-                    eficiencia_val = h_dict.get("eficiencia", 0.0)
-                if not duracion_val and "duracion_total_min" in h_dict:
-                    duracion_val = h_dict.get("duracion_total_min", 0.0)
-                if not lecturas_val and "lecturas_realizadas" in h_dict:
-                    lecturas_val = h_dict.get("lecturas_realizadas", 0)
         if cmetfac and cmet_val != cmetfac.strip():
             continue
         resultado.append({

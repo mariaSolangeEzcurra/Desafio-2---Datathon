@@ -5,7 +5,7 @@ from fastapi import HTTPException
 from typing import Optional, List
 import logging
 
-from app.model import Alerta, Conexion, Intervencion, ResumenDiarioLector, Trabajador, Actividad, Usuario, Zona
+from app.model import Alerta, Conexion, Intervencion, ResumenDiarioLector, Trabajador, Actividad, Zona
 from app.services.geo_utils import EN_PUNTO, FUERA_DE_PUNTO, SIN_GPS, SIN_REFERENCIA, metricas_gps
 from app.services.umbrales_adaptativos import ConfigUmbrales, REGLAS_LECTURA, umbral_para
 from app.services.jornadas import tabla_lectura
@@ -71,8 +71,9 @@ class AlertasService:
         alerta_id: str, 
         nuevo_estado: str, 
         comentario: str, 
-        supervisor_id: Optional[str] = None
+        supervisor_id: str
     ) -> Alerta:
+        """Cambia el estado y registra la intervención a nombre del usuario autenticado."""
         alerta = db.query(Alerta).filter(Alerta.alerta_id == alerta_id).first()
         if not alerta:
             raise HTTPException(status_code=404, detail="Alerta no encontrada.")
@@ -84,21 +85,13 @@ class AlertasService:
                 detail=f"Estado inválido. Los estados permitidos son: {', '.join(estados_validos)}"
             )
             
-        limpio_supervisor_id = None if supervisor_id in [None, "", "string"] else supervisor_id
-        if limpio_supervisor_id:
-            supervisor_existe = db.query(Usuario).filter(Usuario.id_usuario == limpio_supervisor_id).first()
-            if not supervisor_existe:
-                raise HTTPException(
-                    status_code=400, 
-                    detail=f"El supervisor con ID '{limpio_supervisor_id}' no existe en la base de datos."
-                )
         try:
             alerta.estado_alerta = nuevo_estado
             alerta.comentario_resolucion = comentario
-            alerta.supervisor_id = limpio_supervisor_id
+            alerta.supervisor_id = supervisor_id
             intervencion = Intervencion(
                 alerta_id=alerta_id,
-                supervisor_id=limpio_supervisor_id,
+                supervisor_id=supervisor_id,
                 accion_tomada=f"Cambio de estado a [{nuevo_estado}]: {comentario}"
             )
             db.add(intervencion)
